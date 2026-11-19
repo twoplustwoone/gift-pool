@@ -114,6 +114,16 @@ describe('applyAffiliateTags', () => {
     expect(applyAffiliateTags(url)).toEqual({ url, network: null });
   });
 
+  // Pins the host pattern against being broadened to Amazon's multi-TLD
+  // shape. Etsy has no country storefronts, so etsy.co.uk is somebody else.
+  it.each([
+    'https://www.etsy.co.uk/listing/1234567890/handmade-mug',
+    'https://www.etsy.de/listing/1234567890/handmade-mug',
+  ])('does not tag country-TLD lookalike %s', (url) => {
+    vi.stubEnv('ETSY_AWIN_AFFILIATE_ID', '987654');
+    expect(applyAffiliateTags(url)).toEqual({ url, network: null });
+  });
+
   it('sends each host to its own network when both are configured', () => {
     vi.stubEnv('AMAZON_AFFILIATE_TAG', 'giftpool-20');
     vi.stubEnv('ETSY_AWIN_AFFILIATE_ID', '987654');
