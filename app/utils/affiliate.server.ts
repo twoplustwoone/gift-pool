@@ -19,8 +19,11 @@ const AMAZON_HOST = /(^|\.)amazon\.[a-z]{2,3}(\.[a-z]{2})?$/i;
 // this stays a single host unlike the Amazon pattern above.
 const ETSY_HOST = /(^|\.)etsy\.com$/i;
 
-// Etsy's merchant id in Awin's catalogue. The same public value for every
-// publisher, so it is a constant rather than a per-deployment env var.
+// Etsy's advertiser id in Awin's catalogue. Advertiser ids are the same for
+// every publisher, so this is a constant rather than a per-deployment env var.
+// The value itself came from third-party documentation, not from Awin: confirm
+// it in the Awin dashboard before ETSY_AWIN_AFFILIATE_ID is ever set, because
+// a wrong id still produces a working redirect that earns nothing.
 const ETSY_AWIN_MERCHANT_ID = '6220';
 
 const networks: AffiliateNetwork[] = [
