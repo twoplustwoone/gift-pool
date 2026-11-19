@@ -11,9 +11,10 @@ afterEach(() => {
 describe('applyAffiliateTags', () => {
   it('passes every URL through untouched when no network is configured', () => {
     vi.stubEnv('AMAZON_AFFILIATE_TAG', '');
-    expect(
-      applyAffiliateTags('https://www.amazon.com/dp/B0ABC123'),
-    ).toEqual({ url: 'https://www.amazon.com/dp/B0ABC123', network: null });
+    expect(applyAffiliateTags('https://www.amazon.com/dp/B0ABC123')).toEqual({
+      url: 'https://www.amazon.com/dp/B0ABC123',
+      network: null,
+    });
   });
 
   it.each([
