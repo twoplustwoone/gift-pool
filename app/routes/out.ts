@@ -4,6 +4,7 @@ import { queueLogEvent } from '#app/utils/analytics.server.ts';
 import { getUserId } from '#app/utils/auth.server.ts';
 import { prisma } from '#app/utils/db.server.ts';
 import { getRequestContext } from '#app/utils/request-context.server.ts';
+import { visibleWishlistItemWhere } from '#app/utils/wishlist.ts';
 
 // Outbound product-link redirect: /out?item=<id> or /out?idea=<id>.
 //
@@ -24,7 +25,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     target =
       (
         await prisma.wishlistItem.findUnique({
-          where: { id: itemId },
+          where: { id: itemId, ...visibleWishlistItemWhere },
           select: { url: true },
         })
       )?.url ?? null;

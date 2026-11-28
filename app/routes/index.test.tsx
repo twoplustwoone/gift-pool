@@ -282,7 +282,7 @@ describe('app/routes/index.tsx', () => {
     });
 
     expect(wishlistItemCount).toHaveBeenCalledWith({
-      where: { ownerId: 'user-42' },
+      where: { ownerId: 'user-42', status: { not: 'REMOVED' } },
     });
     expect(groupCount).toHaveBeenCalledWith({
       where: { userId: 'user-42' },

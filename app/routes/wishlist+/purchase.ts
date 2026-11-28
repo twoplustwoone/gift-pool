@@ -8,8 +8,12 @@ import {
   queueWishlistClaimTransferredNotification,
   resolveWishlistClaimConflictNotifications,
 } from '#app/utils/pool.server.ts';
-import { claimForUser, releaseUserClaim } from '#app/utils/wishlist-claims.server.ts';
+import {
+  claimForUser,
+  releaseUserClaim,
+} from '#app/utils/wishlist-claims.server.ts';
 import { usersShareWishlistAccess } from '#app/utils/wishlist.server.ts';
+import { visibleWishlistItemWhere } from '#app/utils/wishlist.ts';
 const PurchaseFormSchema = z.object({
   wishlistItemId: z.string(),
   intent: z.enum(['purchase', 'unpurchase']),
@@ -48,6 +52,7 @@ export async function action({ request }: ActionFunctionArgs) {
   const { wishlistItemId, intent, claimId } = submission.value;
   const wishlistItem = await prisma.wishlistItem.findUnique({
     where: {
+      ...visibleWishlistItemWhere,
       id: wishlistItemId,
     },
     select: {
@@ -219,7 +224,10 @@ export async function action({ request }: ActionFunctionArgs) {
   // resolveWishlistClaimConflictNotifications's docstring. Awaited but never
   // throws, so a failure here can't turn this already-committed release into
   // a 500.
-  await resolveWishlistClaimConflictNotifications(userId, release.releasedClaimId);
+  await resolveWishlistClaimConflictNotifications(
+    userId,
+    release.releasedClaimId,
+  );
   // A transfer means the item is NOT free — settlement handed the claim
   // straight to the longest-waiting pool inside the same transaction as the
   // release (see `releaseUserClaim`). Reporting `claim: null` here would be a

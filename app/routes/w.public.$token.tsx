@@ -26,6 +26,7 @@ import {
   cleanupWishlistClaimsForOwner,
   findWishlistPublicShareByToken,
 } from '#app/utils/wishlist.server.ts';
+import { visibleWishlistItemWhere } from '#app/utils/wishlist.ts';
 const publicViewRateLimiter = remember(
   'public-view-rate-limit',
   () =>
@@ -139,6 +140,7 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
       username: true,
       wishlistNote: true,
       wishlistItems: {
+        where: visibleWishlistItemWhere,
         select: {
           id: true,
           title: true,

@@ -4,6 +4,7 @@ import { requireUserId } from '#app/utils/auth.server.ts';
 import { prisma } from '#app/utils/db.server.ts';
 import { WISHLIST_IMAGE_HEADERS } from '#app/utils/wishlist-images.server.ts';
 import { usersShareWishlistAccess } from '#app/utils/wishlist.server.ts';
+import { visibleWishlistItemWhere } from '#app/utils/wishlist.ts';
 
 export async function loader({ params, request }: LoaderFunctionArgs) {
   const userId = await requireUserId(request);
@@ -12,7 +13,7 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
   });
 
   const wishlistItem = await prisma.wishlistItem.findUnique({
-    where: { id: params.wishlistItemId },
+    where: { id: params.wishlistItemId, ...visibleWishlistItemWhere },
     select: { image: true, ownerId: true, title: true },
   });
 

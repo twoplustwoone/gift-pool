@@ -12,6 +12,7 @@ import {
   getRequestContext,
 } from '#app/utils/request-context.server.ts';
 import { createToastHeaders } from '#app/utils/toast.server.ts';
+import { visibleWishlistItemWhere } from '#app/utils/wishlist.ts';
 const DeleteFormSchema = z.object({
   intent: z.literal('delete-wishlist-item'),
   wishlistItemId: z.string(),
@@ -53,6 +54,7 @@ export async function action({ request }: ActionFunctionArgs) {
       },
     },
     where: {
+      ...visibleWishlistItemWhere,
       id: wishlistItemId,
     },
   });

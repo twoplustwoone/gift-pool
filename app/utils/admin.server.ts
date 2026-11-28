@@ -114,6 +114,7 @@ export async function getOverviewCounts(): Promise<OverviewCounts> {
             updatedAt: { lt: stuckDecidedCutoff },
           },
         }),
+        // includes-removed-wishlist-items: admin totals count every stored row.
         prisma.wishlistItem.count(),
         prisma.wishlistItem.count({ where: { status: 'ACTIVE' } }),
         prisma.wishlistItem.count({ where: { status: 'ARCHIVED' } }),
@@ -411,6 +412,7 @@ export async function getRecentActivity(
         organizer: { select: { id: true, username: true, name: true } },
       },
     }),
+    // includes-removed-wishlist-items: the activity feed records creation, which removal does not undo.
     prisma.wishlistItem.findMany({
       where: { createdAt: { gte: since } },
       orderBy: { createdAt: 'desc' },
@@ -1223,6 +1225,7 @@ export async function getActivationFunnel({
 
       const [withWishlist, withFriend, withContribution, withDelivered] =
         await Promise.all([
+          // includes-removed-wishlist-items: activation counts having added an item, even one later removed.
           prisma.wishlistItem.findMany({
             where: { ownerId: { in: userIds } },
             select: { ownerId: true },

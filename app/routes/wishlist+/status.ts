@@ -6,7 +6,10 @@ import { requireUserId } from '#app/utils/auth.server.ts';
 import { prisma } from '#app/utils/db.server.ts';
 import { queueWishlistClaimTransferredNotification } from '#app/utils/pool.server.ts';
 import { releaseSoloClaimForItem } from '#app/utils/wishlist-claims.server.ts';
-import { wishlistItemStatusSchema } from '#app/utils/wishlist.ts';
+import {
+  wishlistItemStatusSchema,
+  visibleWishlistItemWhere,
+} from '#app/utils/wishlist.ts';
 const WishlistStatusSchema = z.object({
   intent: z.literal('update-wishlist-item-status'),
   wishlistItemId: z.string(),
@@ -48,6 +51,7 @@ export async function action({ request }: ActionFunctionArgs) {
       status: true,
     },
     where: {
+      ...visibleWishlistItemWhere,
       id: wishlistItemId,
     },
   });
