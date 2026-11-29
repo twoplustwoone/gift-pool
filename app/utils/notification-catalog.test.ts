@@ -148,6 +148,7 @@ describe('notification catalog', () => {
     const pool = [
       NOTIFICATION_TYPES.POOL_ITEM_RECEIVED,
       NOTIFICATION_TYPES.POOL_ITEM_REMOVED,
+      NOTIFICATION_TYPES.POOL_ITEM_RESTORED,
     ];
     for (const type of [...claimant, ...pool]) {
       expect(getNotificationEventDefinition(type)).toMatchObject({

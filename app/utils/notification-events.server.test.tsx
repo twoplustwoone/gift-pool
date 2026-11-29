@@ -690,4 +690,29 @@ describe('gift plan change notification rendering', () => {
     );
     expect(html).toContain('Open pool');
   });
+
+  it.each([
+    [
+      'IDEA',
+      'Maya put Casserole pot back on their wishlist. It is still an idea in Maya turns 30.',
+    ],
+    [
+      'CHOSEN',
+      'Maya put Casserole pot, the gift Maya turns 30 chose, back on their wishlist.',
+    ],
+  ] as const)(
+    'words a put-back for a pool at the %s stage',
+    async (stage, body) => {
+      const push = await renderNotificationChannel(
+        {
+          userId: 'member-1',
+          type: NOTIFICATION_TYPES.POOL_ITEM_RESTORED,
+          context: { kind: 'POOL', poolId: 'pool-1' },
+          payload: { ...pooled, stage },
+        },
+        NOTIFICATION_CHANNELS.WEB_PUSH,
+      );
+      expect(push).toMatchObject({ title: 'Back on their wishlist', body });
+    },
+  );
 });

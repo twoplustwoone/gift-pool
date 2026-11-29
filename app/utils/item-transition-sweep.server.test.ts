@@ -302,14 +302,20 @@ describe('runItemTransitionSweep', () => {
     }
   });
 
-  it('gives a put-back item’s claimant the news, and leaves pools out of it', async () => {
+  it('tells the claimant and every pool still weighing a put-back item', async () => {
     const { owner, friend, other, item } = await fixture();
     await soloClaim(item.id, friend.id);
     const weighing = await pool(other.id, owner.id, [other.id]);
     await idea(weighing.id, other.id, item.id);
+    const cancelled = await pool(other.id, owner.id, [other.id]);
+    await idea(cancelled.id, other.id, item.id);
     await markItemReceived(owner.id, item.id);
     await runItemTransitionSweep(afterGrace());
     queueNotification.mockClear();
+    await prisma.pool.update({
+      where: { id: cancelled.id },
+      data: { status: 'CANCELLED' },
+    });
     await restoreItem(owner.id, item.id);
 
     await runItemTransitionSweep(new Date(afterGrace().getTime() + 1000));
@@ -318,6 +324,11 @@ describe('runItemTransitionSweep', () => {
       expect.objectContaining({
         userId: friend.id,
         type: NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED,
+      }),
+      expect.objectContaining({
+        userId: other.id,
+        type: NOTIFICATION_TYPES.POOL_ITEM_RESTORED,
+        context: { kind: 'POOL', poolId: weighing.id },
       }),
     ]);
   });

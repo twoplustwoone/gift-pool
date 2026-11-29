@@ -19,6 +19,7 @@ export const NOTIFICATION_TYPES = {
   CLAIMED_ITEM_RESTORED: 'CLAIMED_ITEM_RESTORED',
   POOL_ITEM_RECEIVED: 'POOL_ITEM_RECEIVED',
   POOL_ITEM_REMOVED: 'POOL_ITEM_REMOVED',
+  POOL_ITEM_RESTORED: 'POOL_ITEM_RESTORED',
   EXCHANGE_STARTED: 'EXCHANGE_STARTED',
   EXCHANGE_NAMES_DRAWN: 'EXCHANGE_NAMES_DRAWN',
   EXCHANGE_REVEALED: 'EXCHANGE_REVEALED',
@@ -91,6 +92,7 @@ export const GIFT_PLAN_CHANGE_NOTIFICATION_TYPES = [
   NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED,
   NOTIFICATION_TYPES.POOL_ITEM_RECEIVED,
   NOTIFICATION_TYPES.POOL_ITEM_REMOVED,
+  NOTIFICATION_TYPES.POOL_ITEM_RESTORED,
 ] as const;
 
 export type GiftPlanChangeNotificationType =
@@ -536,6 +538,13 @@ export const NOTIFICATION_EVENT_CATALOG = {
     supportedChannels: allChannels,
     deliveryStrategy: 'PER_CHANNEL_LEDGER',
   },
+  [NOTIFICATION_TYPES.POOL_ITEM_RESTORED]: {
+    topic: NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES,
+    importance: 'IMPORTANT',
+    context: 'POOL',
+    supportedChannels: allChannels,
+    deliveryStrategy: 'PER_CHANNEL_LEDGER',
+  },
   // A group starting an exchange is group activity: a member who muted the
   // group has asked not to hear about it, so this one carries GROUP context.
   [NOTIFICATION_TYPES.EXCHANGE_STARTED]: {
@@ -855,6 +864,7 @@ type PayloadByType = {
   [NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED]: ClaimedItemPayload;
   [NOTIFICATION_TYPES.POOL_ITEM_RECEIVED]: PoolItemPayload;
   [NOTIFICATION_TYPES.POOL_ITEM_REMOVED]: PoolItemPayload;
+  [NOTIFICATION_TYPES.POOL_ITEM_RESTORED]: PoolItemPayload;
   [NOTIFICATION_TYPES.EXCHANGE_STARTED]: ExchangeEventPayload & {
     giftGroupId: string;
     eventDate: Date;

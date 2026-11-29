@@ -129,6 +129,13 @@ export const en = {
         '{{recipient}} took {{item}}, the gift {{pool}} chose, off their wishlist.',
       pushTitle: 'Off their wishlist',
     },
+    poolItemRestored: {
+      ideaMessage:
+        '{{recipient}} put {{item}} back on their wishlist. It is still an idea in {{pool}}.',
+      chosenMessage:
+        '{{recipient}} put {{item}}, the gift {{pool}} chose, back on their wishlist.',
+      pushTitle: 'Back on their wishlist',
+    },
     // Exchange copy never names a drawn person — the bell and the push preview
     // are screens someone else can read over a shoulder.
     exchangeStarted: {

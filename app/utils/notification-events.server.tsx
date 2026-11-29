@@ -101,6 +101,7 @@ export function getNotificationOccurrenceKey(
       return `item-transition:${intent.payload.transitionId}`;
     case NOTIFICATION_TYPES.POOL_ITEM_RECEIVED:
     case NOTIFICATION_TYPES.POOL_ITEM_REMOVED:
+    case NOTIFICATION_TYPES.POOL_ITEM_RESTORED:
       return `item-transition:${intent.payload.transitionId}:pool:${intent.payload.poolId}`;
     // One occurrence per exchange per moment. The same key is used whether the
     // reveal was pressed or timed out, so nobody can tell which it was.
@@ -157,6 +158,7 @@ export async function renderNotificationChannel<C extends NotificationChannel>(
     case NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED:
     case NOTIFICATION_TYPES.POOL_ITEM_RECEIVED:
     case NOTIFICATION_TYPES.POOL_ITEM_REMOVED:
+    case NOTIFICATION_TYPES.POOL_ITEM_RESTORED:
       return renderGiftPlanChange(intent, channel);
     case NOTIFICATION_TYPES.EXCHANGE_STARTED:
     case NOTIFICATION_TYPES.EXCHANGE_NAMES_DRAWN:
@@ -761,13 +763,16 @@ type GiftPlanChangeCopy = {
     | 'notifications.poolItemReceived.ideaMessage'
     | 'notifications.poolItemReceived.chosenMessage'
     | 'notifications.poolItemRemoved.ideaMessage'
-    | 'notifications.poolItemRemoved.chosenMessage';
+    | 'notifications.poolItemRemoved.chosenMessage'
+    | 'notifications.poolItemRestored.ideaMessage'
+    | 'notifications.poolItemRestored.chosenMessage';
   pushTitleKey:
     | 'notifications.claimedItemReceived.pushTitle'
     | 'notifications.claimedItemRemoved.pushTitle'
     | 'notifications.claimedItemRestored.pushTitle'
     | 'notifications.poolItemReceived.pushTitle'
-    | 'notifications.poolItemRemoved.pushTitle';
+    | 'notifications.poolItemRemoved.pushTitle'
+    | 'notifications.poolItemRestored.pushTitle';
   messageParams: Record<string, string>;
   url: string;
   buttonLabel: string;
@@ -777,6 +782,12 @@ const CLAIMED_ITEM_COPY_NAME = {
   [NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED]: 'claimedItemReceived',
   [NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED]: 'claimedItemRemoved',
   [NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED]: 'claimedItemRestored',
+} as const;
+
+const POOL_ITEM_COPY_NAME = {
+  [NOTIFICATION_TYPES.POOL_ITEM_RECEIVED]: 'poolItemReceived',
+  [NOTIFICATION_TYPES.POOL_ITEM_REMOVED]: 'poolItemRemoved',
+  [NOTIFICATION_TYPES.POOL_ITEM_RESTORED]: 'poolItemRestored',
 } as const;
 
 function getGiftPlanChangeCopy(
@@ -801,11 +812,9 @@ function getGiftPlanChangeCopy(
       };
     }
     case NOTIFICATION_TYPES.POOL_ITEM_RECEIVED:
-    case NOTIFICATION_TYPES.POOL_ITEM_REMOVED: {
-      const name =
-        intent.type === NOTIFICATION_TYPES.POOL_ITEM_RECEIVED
-          ? 'poolItemReceived'
-          : 'poolItemRemoved';
+    case NOTIFICATION_TYPES.POOL_ITEM_REMOVED:
+    case NOTIFICATION_TYPES.POOL_ITEM_RESTORED: {
+      const name = POOL_ITEM_COPY_NAME[intent.type];
       const variant =
         intent.payload.stage === 'CHOSEN' ? 'chosenMessage' : 'ideaMessage';
       return {

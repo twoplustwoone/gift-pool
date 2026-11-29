@@ -46,6 +46,7 @@ const CLAIMANT_NOTIFICATION = {
 const POOL_NOTIFICATION = {
   RECEIVED: NOTIFICATION_TYPES.POOL_ITEM_RECEIVED,
   NOT_WANTED: NOTIFICATION_TYPES.POOL_ITEM_REMOVED,
+  RESTORED: NOTIFICATION_TYPES.POOL_ITEM_RESTORED,
 } as const;
 
 const IDEA_STAGE_STATUSES: ReadonlyArray<string> = [
@@ -61,8 +62,8 @@ export type TransitionAnnouncement = {
 /**
  * Sends the notices for one finalized transition and logs its analytics
  * event. The audience is whoever is planning the item now, not at tap time.
- * Pools hear about removals only: putting an item back changes nothing a
- * pool decided, and a reinstated claimant is told on their own.
+ * Pools weighing or holding the item hear every change, put-backs included,
+ * so a pool told the owner already has it also learns it is wanted again.
  */
 export async function announceFinalizedTransition(
   result: FinalizedItemTransition,
@@ -108,13 +109,11 @@ export async function announceFinalizedTransition(
       );
     }
 
-    if (result.kind !== 'RESTORED') {
-      announcement.poolIds = await notifyPools(result, {
-        itemTitle: item.title,
-        recipientName,
-        type: POOL_NOTIFICATION[result.kind],
-      });
-    }
+    announcement.poolIds = await notifyPools(result, {
+      itemTitle: item.title,
+      recipientName,
+      type: POOL_NOTIFICATION[result.kind],
+    });
   }
 
   queueLogEvent({
