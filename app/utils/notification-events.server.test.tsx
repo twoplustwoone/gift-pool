@@ -565,3 +565,129 @@ describe('exchange notifications', () => {
     expect(inApp.targetUrl).toBe('/exchanges/x1');
   });
 });
+
+describe('gift plan change notification rendering', () => {
+  const claimed = {
+    transitionId: 't1',
+    wishlistItemId: 'item-1',
+    itemTitle: 'Casserole pot',
+    recipientName: 'Maya',
+    recipientUsername: 'maya',
+  };
+  const pooled = {
+    transitionId: 't1',
+    wishlistItemId: 'item-1',
+    itemTitle: 'Casserole pot',
+    recipientName: 'Maya',
+    poolId: 'pool-1',
+    poolTitle: 'Maya turns 30',
+  };
+
+  it('tells a claimant in every channel, linking the wishlist they claimed on', async () => {
+    createPreferenceToken.mockResolvedValue('token-1');
+    const intent = {
+      userId: 'friend-1',
+      type: NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED,
+      payload: claimed,
+    } as const;
+
+    expect(getNotificationOccurrenceKey(intent)).toBe('item-transition:t1');
+    const inApp = await renderNotificationChannel(
+      intent,
+      NOTIFICATION_CHANNELS.IN_APP,
+    );
+    expect(inApp).toMatchObject({
+      messageKey: 'notifications.claimedItemReceived.message',
+      targetUrl: '/users/maya/wishlist',
+    });
+    expect(JSON.parse(inApp.metadata!)).toEqual({
+      transitionId: 't1',
+      wishlistItemId: 'item-1',
+    });
+    const push = await renderNotificationChannel(
+      intent,
+      NOTIFICATION_CHANNELS.WEB_PUSH,
+    );
+    expect(push).toEqual({
+      title: 'They already have it',
+      body: 'Maya already has Casserole pot, so your claim is closed.',
+      url: '/users/maya/wishlist',
+      tag: 'item-transition:t1',
+    });
+    const email = await renderNotificationChannel(
+      intent,
+      NOTIFICATION_CHANNELS.EMAIL,
+    );
+    const html = renderToStaticMarkup(email.react);
+    expect(email.subject).toBe('They already have it');
+    expect(html).toContain(
+      'Maya already has Casserole pot, so your claim is closed.',
+    );
+    expect(html).toContain('https://giftpool.example/users/maya/wishlist');
+    expect(html).toContain('Open wishlist');
+    expect(html).toContain('token=token-1');
+  });
+
+  it.each([
+    [
+      NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED,
+      'Maya removed Casserole pot from their wishlist, so your claim was released.',
+    ],
+    [
+      NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED,
+      'Maya put Casserole pot back on their wishlist, and your claim is back too.',
+    ],
+  ] as const)('words %s for the claimant', async (type, body) => {
+    const push = await renderNotificationChannel(
+      { userId: 'friend-1', type, payload: claimed },
+      NOTIFICATION_CHANNELS.WEB_PUSH,
+    );
+    expect(push.body).toBe(body);
+  });
+
+  it('words a pool notice by whether the item was an idea or the chosen gift, and keys it per pool', async () => {
+    createPreferenceToken.mockResolvedValue('token-1');
+    const chosen = {
+      userId: 'member-1',
+      type: NOTIFICATION_TYPES.POOL_ITEM_REMOVED,
+      context: { kind: 'POOL', poolId: 'pool-1' },
+      payload: { ...pooled, stage: 'CHOSEN' },
+    } as const;
+    const idea = {
+      ...chosen,
+      type: NOTIFICATION_TYPES.POOL_ITEM_RECEIVED,
+      payload: { ...pooled, stage: 'IDEA' },
+    } as const;
+
+    expect(getNotificationOccurrenceKey(chosen)).toBe(
+      'item-transition:t1:pool:pool-1',
+    );
+    const push = await renderNotificationChannel(
+      chosen,
+      NOTIFICATION_CHANNELS.WEB_PUSH,
+    );
+    expect(push).toMatchObject({
+      title: 'Off their wishlist',
+      body: 'Maya took Casserole pot, the gift Maya turns 30 chose, off their wishlist.',
+      url: '/pools/pool-1',
+    });
+    const inApp = await renderNotificationChannel(
+      idea,
+      NOTIFICATION_CHANNELS.IN_APP,
+    );
+    expect(inApp).toMatchObject({
+      messageKey: 'notifications.poolItemReceived.ideaMessage',
+      targetUrl: '/pools/pool-1',
+    });
+    expect(JSON.parse(inApp.metadata!)).toMatchObject({ poolId: 'pool-1' });
+    const email = await renderNotificationChannel(
+      idea,
+      NOTIFICATION_CHANNELS.EMAIL,
+    );
+    const html = renderToStaticMarkup(email.react);
+    expect(html).toContain(
+      'Maya already has Casserole pot, one of the ideas in Maya turns 30. It stays an idea until the group removes it.',
+    );
+    expect(html).toContain('Open pool');
+  });
+});

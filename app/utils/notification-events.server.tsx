@@ -773,6 +773,12 @@ type GiftPlanChangeCopy = {
   buttonLabel: string;
 };
 
+const CLAIMED_ITEM_COPY_NAME = {
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED]: 'claimedItemReceived',
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED]: 'claimedItemRemoved',
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED]: 'claimedItemRestored',
+} as const;
+
 function getGiftPlanChangeCopy(
   intent: GiftPlanChangeIntent,
 ): GiftPlanChangeCopy {
@@ -782,12 +788,7 @@ function getGiftPlanChangeCopy(
     case NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED:
     case NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED:
     case NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED: {
-      const name =
-        intent.type === NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED
-          ? 'claimedItemReceived'
-          : intent.type === NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED
-            ? 'claimedItemRemoved'
-            : 'claimedItemRestored';
+      const name = CLAIMED_ITEM_COPY_NAME[intent.type];
       return {
         messageKey: `notifications.${name}.message`,
         pushTitleKey: `notifications.${name}.pushTitle`,
