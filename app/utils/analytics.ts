@@ -39,6 +39,12 @@ export const ANALYTIC_EVENT_NAMES = [
   'wishlist_claim_conflict_shown',
   'wishlist_claim_released',
   'wishlist_claim_transferred',
+  // An owner action that outlived its 5-minute undo window, logged by the
+  // item-transition sweep under the owner. Undone actions never log, so these
+  // count decisions, not taps. Properties say what happened to the claim.
+  'wishlist_item_received',
+  'wishlist_item_not_wanted',
+  'wishlist_item_restored',
   // Preset task-bound organizer reminders. Fires per recipient only after at
   // least one channel delivers; repeated requests remain queryable from the
   // OrganizerNudge audit rows without putting recipient lists in analytics.
@@ -239,6 +245,9 @@ export const USER_REQUIRED_EVENTS: Set<AnalyticEventName> = new Set([
   'wishlist_claim_conflict_shown',
   'wishlist_claim_released',
   'wishlist_claim_transferred',
+  'wishlist_item_received',
+  'wishlist_item_not_wanted',
+  'wishlist_item_restored',
   // Exchanges: every write path has an authenticated actor (the sweep-driven
   // auto-reveal logs under the organizer, with `auto: true`).
   'exchange_created',
