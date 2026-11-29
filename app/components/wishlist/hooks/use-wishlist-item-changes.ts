@@ -184,8 +184,16 @@ export const useWishlistItemChanges = ({
       const snapshot: Snapshot = { item, index };
 
       setItems((prev) => applyChange(prev, itemId, change));
+      const introducesPastItems =
+        change === 'RECEIVED' && item.status === 'ACTIVE' && !educationSeen;
       send(itemId, change, (message) => {
         setItems((prev) => restoreSnapshot(prev, snapshot));
+        // Nothing reached Past items, so the introduction waits for one that does.
+        if (introducesPastItems) {
+          setShowEducation(false);
+          setEducationSeen(false);
+          window.localStorage.removeItem(`past_items_edu_seen_${userId}`);
+        }
         toast.error('Unable to update wishlist item', { description: message });
       });
 
@@ -205,7 +213,7 @@ export const useWishlistItemChanges = ({
         position_before: index,
         timestamp: Date.now(),
       });
-      if (change === 'RECEIVED' && item.status === 'ACTIVE' && !educationSeen) {
+      if (introducesPastItems) {
         setShowEducation(true);
         setEducationSeen(true);
         if (typeof window !== 'undefined') {

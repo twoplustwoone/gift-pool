@@ -137,6 +137,24 @@ describe('useWishlistItemChanges', () => {
     });
   });
 
+  it('takes back the Past items introduction when "Already got it" fails', async () => {
+    localStorage.clear();
+    const { pending } = deferredFetch();
+    const { result } = renderChanges();
+
+    act(() => result.current.handleItemChange('a', 'RECEIVED'));
+    expect(result.current.showEducation).toBe(true);
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await act(async () => pending[0]!.resolve(false));
+
+    await waitFor(() => expect(result.current.showEducation).toBe(false));
+    expect(result.current.educationSeen).toBe(false);
+    expect(localStorage.getItem('past_items_edu_seen_owner')).toBeNull();
+    expect(result.current.items.find((i) => i.id === 'a')?.status).toBe(
+      'ACTIVE',
+    );
+  });
+
   it('puts a past item back on the wishlist with no undo toast', async () => {
     const { pending } = deferredFetch();
     const { result } = renderHook(() =>
