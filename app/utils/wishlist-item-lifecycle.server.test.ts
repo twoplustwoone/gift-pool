@@ -8,6 +8,7 @@ import {
   markItemNotWanted,
   markItemReceived,
   restoreItem,
+  undoItemTransition,
 } from './wishlist-item-lifecycle.server.ts';
 
 const afterGrace = () => new Date(Date.now() + ITEM_TRANSITION_GRACE_MS + 1000);
@@ -187,6 +188,45 @@ describe('owner actions', () => {
         fromStatus: 'ACTIVE',
       }),
     ]);
+  });
+});
+
+describe('undoItemTransition', () => {
+  it('puts a Past item the owner said they no longer want back in Past items', async () => {
+    const { owner, friend, item } = await fixture();
+    await soloClaim(item.id, friend.id);
+    const received = await markItemReceived(owner.id, item.id);
+    await finalized(received.ok ? received.transitionId : null);
+    const removal = await markItemNotWanted(owner.id, item.id);
+
+    await expect(undoItemTransition(owner.id, item.id)).resolves.toEqual({
+      ok: true,
+      status: 'ARCHIVED',
+      transitionId: null,
+    });
+
+    expect(await itemStatus(item.id)).toBe('ARCHIVED');
+    expect(
+      removal.ok &&
+        (await finalizeItemTransition(removal.transitionId!, afterGrace())),
+    ).toBeNull();
+  });
+
+  it('refuses once the window has closed, and for anyone but the owner', async () => {
+    const { owner, friend, item } = await fixture();
+    await soloClaim(item.id, friend.id);
+    const removal = await markItemNotWanted(owner.id, item.id);
+
+    await expect(undoItemTransition(friend.id, item.id)).resolves.toEqual({
+      ok: false,
+      reason: 'not-found',
+    });
+    await finalized(removal.ok ? removal.transitionId : null);
+    await expect(undoItemTransition(owner.id, item.id)).resolves.toEqual({
+      ok: false,
+      reason: 'not-found',
+    });
+    expect(await itemStatus(item.id)).toBe('REMOVED');
   });
 });
 

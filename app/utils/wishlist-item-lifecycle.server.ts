@@ -149,6 +149,42 @@ export function restoreItem(ownerId: string, wishlistItemId: string) {
   return transitionItem(ownerId, wishlistItemId, 'RESTORED');
 }
 
+/**
+ * The toast's Undo: reverts the item's pending action, whatever it was, to
+ * the status it had before. Unlike `restoreItem`, an undone "Don't want it"
+ * on a Past item goes back to Past items. Nothing is pending once the window
+ * has closed, so a late undo is refused and changes nothing.
+ */
+export async function undoItemTransition(
+  ownerId: string,
+  wishlistItemId: string,
+): Promise<OwnerItemTransitionResult> {
+  return prisma.$transaction(async (tx) => {
+    const pending = await tx.wishlistItemTransition.findFirst({
+      where: {
+        wishlistItemId,
+        wishlistItem: { ownerId },
+        undoneAt: null,
+        finalizedAt: null,
+        next: { none: { undoneAt: null } },
+      },
+      select: { id: true, fromStatus: true },
+    });
+    if (!pending) return { ok: false, reason: 'not-found' };
+
+    const status = pending.fromStatus as ItemStatus;
+    await tx.wishlistItemTransition.update({
+      where: { id: pending.id },
+      data: { undoneAt: new Date() },
+    });
+    await tx.wishlistItem.update({
+      where: { id: wishlistItemId },
+      data: { status },
+    });
+    return { ok: true, status, transitionId: null };
+  }, CLAIM_TRANSACTION_OPTIONS);
+}
+
 export type FinalizedItemTransition = {
   transitionId: string;
   kind: ItemTransitionKind;
