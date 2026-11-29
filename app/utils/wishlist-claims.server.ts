@@ -310,6 +310,98 @@ export async function releaseSoloClaimForItem(wishlistItemId: string): Promise<{
   }, CLAIM_TRANSACTION_OPTIONS);
 }
 
+export type SoloClaimEnding = 'RECEIVED' | 'WITHDRAWN';
+
+export type EndedSoloClaim = {
+  record: { id: string; claimedByUserId: string } | null;
+  settlement: ClaimSettlement | null;
+};
+
+/**
+ * Ends a solo claim because its owner received or removed the item. The claim
+ * becomes a WishlistClaimRecord, and the item settles to a waiting pool in the
+ * caller's transaction, exactly like `releaseSoloClaimForItem`. A pool-held
+ * claim is left alone: wishlist actions never change a pool.
+ */
+export async function endSoloClaimInTx(
+  tx: Tx,
+  wishlistItemId: string,
+  ending: { endedBy: SoloClaimEnding; transitionId: string },
+): Promise<EndedSoloClaim> {
+  const claim = await tx.wishlistClaim.findUnique({
+    where: { wishlistItemId },
+    select: {
+      id: true,
+      claimedByUserId: true,
+      createdAt: true,
+      outcomeFeedback: true,
+    },
+  });
+  if (!claim?.claimedByUserId) return { record: null, settlement: null };
+
+  const record = await tx.wishlistClaimRecord.create({
+    data: {
+      wishlistItemId,
+      claimedByUserId: claim.claimedByUserId,
+      claimedAt: claim.createdAt,
+      endedBy: ending.endedBy,
+      transitionId: ending.transitionId,
+      outcomeFeedback: claim.outcomeFeedback,
+    },
+    select: { id: true },
+  });
+  await tx.wishlistClaim.delete({ where: { id: claim.id } });
+  const settlement = await settleItem(tx, wishlistItemId);
+  return {
+    record: { id: record.id, claimedByUserId: claim.claimedByUserId },
+    settlement,
+  };
+}
+
+/**
+ * Hands a restored item back to whoever held it when it came off the list.
+ * `removalTransitionIds` are the removals being reversed, newest first; the
+ * newest one that ended a claim decides. Nothing is reinstated when that
+ * claimant said the gift wasn't from them, when someone holds the item now,
+ * or when it has turned repeatable.
+ */
+export async function reinstateSoloClaimInTx(
+  tx: Tx,
+  wishlistItemId: string,
+  removalTransitionIds: Array<string>,
+): Promise<{ recordId: string; claimedByUserId: string } | null> {
+  if (removalTransitionIds.length === 0) return null;
+  const [records, existing, item] = await Promise.all([
+    tx.wishlistClaimRecord.findMany({
+      where: { wishlistItemId, transitionId: { in: removalTransitionIds } },
+      select: {
+        id: true,
+        claimedByUserId: true,
+        giverConfirmed: true,
+        transitionId: true,
+      },
+    }),
+    tx.wishlistClaim.findUnique({
+      where: { wishlistItemId },
+      select: { id: true },
+    }),
+    tx.wishlistItem.findUnique({
+      where: { id: wishlistItemId, ...visibleWishlistItemWhere },
+      select: { repeatable: true },
+    }),
+  ]);
+  const record = removalTransitionIds
+    .map((id) => records.find((candidate) => candidate.transitionId === id))
+    .find((candidate) => candidate !== undefined);
+  if (!record || record.giverConfirmed === 'NO') return null;
+  if (existing || !item || item.repeatable) return null;
+
+  await tx.wishlistClaim.create({
+    data: { wishlistItemId, claimedByUserId: record.claimedByUserId },
+  });
+  return { recordId: record.id, claimedByUserId: record.claimedByUserId };
+}
+
 /**
  * Reconcile a pool's claims with its current decision. Called after the pool
  * decides, re-decides, or is cancelled. Releasing an old item settles it, so a
