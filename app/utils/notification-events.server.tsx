@@ -2,6 +2,7 @@ import { type ReactElement } from 'react';
 import { ExchangeActivityEmail } from '#app/emails/exchange-activity.tsx';
 import { FriendRequestAcceptedEmail } from '#app/emails/friend-request-accepted.tsx';
 import { FriendRequestReceivedEmail } from '#app/emails/friend-request-received.tsx';
+import { GiftPlanChangeEmail } from '#app/emails/gift-plan-change.tsx';
 import { PoolActivityEmail } from '#app/emails/pool-activity.tsx';
 import { PoolInvitationReceivedEmail } from '#app/emails/pool-invitation-received.tsx';
 import { UpcomingBirthdayEmail } from '#app/emails/upcoming-birthday.tsx';
@@ -18,6 +19,7 @@ import {
   isPoolActivityNotificationType,
   type NotificationChannel,
   type ExchangeNotificationType,
+  type GiftPlanChangeNotificationType,
   type NotificationIntent,
   type OrganizerNudgeNotificationType,
   type PoolActivityNotificationType,
@@ -91,6 +93,16 @@ export function getNotificationOccurrenceKey(
       throw new Error(
         `Notification ${intent.type} requires a sourceIdentifier.`,
       );
+    // One per finalized transition per recipient, and per pool for a
+    // contributor in several pools that were planning the same item.
+    case NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED:
+    case NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED:
+    case NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED:
+      return `item-transition:${intent.payload.transitionId}`;
+    case NOTIFICATION_TYPES.POOL_ITEM_RECEIVED:
+    case NOTIFICATION_TYPES.POOL_ITEM_REMOVED:
+    case NOTIFICATION_TYPES.POOL_ITEM_RESTORED:
+      return `item-transition:${intent.payload.transitionId}:pool:${intent.payload.poolId}`;
     // One occurrence per exchange per moment. The same key is used whether the
     // reveal was pressed or timed out, so nobody can tell which it was.
     case NOTIFICATION_TYPES.EXCHANGE_STARTED:
@@ -141,6 +153,13 @@ export async function renderNotificationChannel<C extends NotificationChannel>(
       return renderWishlistClaimConflict(intent, channel);
     case NOTIFICATION_TYPES.WISHLIST_CLAIM_TRANSFERRED:
       return renderWishlistClaimTransferred(intent, channel);
+    case NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED:
+    case NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED:
+    case NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED:
+    case NOTIFICATION_TYPES.POOL_ITEM_RECEIVED:
+    case NOTIFICATION_TYPES.POOL_ITEM_REMOVED:
+    case NOTIFICATION_TYPES.POOL_ITEM_RESTORED:
+      return renderGiftPlanChange(intent, channel);
     case NOTIFICATION_TYPES.EXCHANGE_STARTED:
     case NOTIFICATION_TYPES.EXCHANGE_NAMES_DRAWN:
     case NOTIFICATION_TYPES.EXCHANGE_REVEALED:
@@ -729,6 +748,133 @@ async function renderWishlistClaimTransferred<C extends NotificationChannel>(
         ),
         body: message,
         url: poolUrl,
+        tag: getNotificationOccurrenceKey(intent),
+      } as NotificationChannelMessageMap[C];
+  }
+}
+
+type GiftPlanChangeIntent = NotificationIntent<GiftPlanChangeNotificationType>;
+
+type GiftPlanChangeCopy = {
+  messageKey:
+    | 'notifications.claimedItemReceived.message'
+    | 'notifications.claimedItemRemoved.message'
+    | 'notifications.claimedItemRestored.message'
+    | 'notifications.poolItemReceived.ideaMessage'
+    | 'notifications.poolItemReceived.chosenMessage'
+    | 'notifications.poolItemRemoved.ideaMessage'
+    | 'notifications.poolItemRemoved.chosenMessage'
+    | 'notifications.poolItemRestored.ideaMessage'
+    | 'notifications.poolItemRestored.chosenMessage';
+  pushTitleKey:
+    | 'notifications.claimedItemReceived.pushTitle'
+    | 'notifications.claimedItemRemoved.pushTitle'
+    | 'notifications.claimedItemRestored.pushTitle'
+    | 'notifications.poolItemReceived.pushTitle'
+    | 'notifications.poolItemRemoved.pushTitle'
+    | 'notifications.poolItemRestored.pushTitle';
+  messageParams: Record<string, string>;
+  url: string;
+  buttonLabel: string;
+};
+
+const CLAIMED_ITEM_COPY_NAME = {
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED]: 'claimedItemReceived',
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED]: 'claimedItemRemoved',
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED]: 'claimedItemRestored',
+} as const;
+
+const POOL_ITEM_COPY_NAME = {
+  [NOTIFICATION_TYPES.POOL_ITEM_RECEIVED]: 'poolItemReceived',
+  [NOTIFICATION_TYPES.POOL_ITEM_REMOVED]: 'poolItemRemoved',
+  [NOTIFICATION_TYPES.POOL_ITEM_RESTORED]: 'poolItemRestored',
+} as const;
+
+function getGiftPlanChangeCopy(
+  intent: GiftPlanChangeIntent,
+): GiftPlanChangeCopy {
+  // Claimants are pointed at the wishlist they claimed on; pool contributors
+  // at their own pool. Neither link reveals anything the reader didn't know.
+  switch (intent.type) {
+    case NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED:
+    case NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED:
+    case NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED: {
+      const name = CLAIMED_ITEM_COPY_NAME[intent.type];
+      return {
+        messageKey: `notifications.${name}.message`,
+        pushTitleKey: `notifications.${name}.pushTitle`,
+        messageParams: {
+          item: intent.payload.itemTitle,
+          recipient: intent.payload.recipientName,
+        },
+        url: `/users/${intent.payload.recipientUsername}/wishlist`,
+        buttonLabel: 'Open wishlist',
+      };
+    }
+    case NOTIFICATION_TYPES.POOL_ITEM_RECEIVED:
+    case NOTIFICATION_TYPES.POOL_ITEM_REMOVED:
+    case NOTIFICATION_TYPES.POOL_ITEM_RESTORED: {
+      const name = POOL_ITEM_COPY_NAME[intent.type];
+      const variant =
+        intent.payload.stage === 'CHOSEN' ? 'chosenMessage' : 'ideaMessage';
+      return {
+        messageKey: `notifications.${name}.${variant}`,
+        pushTitleKey: `notifications.${name}.pushTitle`,
+        messageParams: {
+          item: intent.payload.itemTitle,
+          recipient: intent.payload.recipientName,
+          pool: intent.payload.poolTitle,
+        },
+        url: `/pools/${intent.payload.poolId}`,
+        buttonLabel: 'Open pool',
+      };
+    }
+  }
+}
+
+async function renderGiftPlanChange<C extends NotificationChannel>(
+  intent: GiftPlanChangeIntent,
+  channel: C,
+): Promise<NotificationChannelMessageMap[C]> {
+  const copy = getGiftPlanChangeCopy(intent);
+  const message = translate('en', copy.messageKey, copy.messageParams);
+
+  switch (channel) {
+    case NOTIFICATION_CHANNELS.IN_APP:
+      return {
+        status: 'UNREAD',
+        messageKey: copy.messageKey,
+        messageParams: JSON.stringify(copy.messageParams),
+        targetUrl: copy.url,
+        metadata: JSON.stringify({
+          transitionId: intent.payload.transitionId,
+          wishlistItemId: intent.payload.wishlistItemId,
+          ...('poolId' in intent.payload
+            ? { poolId: intent.payload.poolId }
+            : {}),
+        }),
+        friendRequestId: null,
+      } as NotificationChannelMessageMap[C];
+    case NOTIFICATION_CHANNELS.EMAIL: {
+      const managePreferencesUrl = await buildManagePreferencesUrl(intent);
+      return {
+        subject: translate('en', copy.pushTitleKey),
+        react: (
+          <GiftPlanChangeEmail
+            appName={appName}
+            message={message}
+            url={buildAppUrl(copy.url)}
+            buttonLabel={copy.buttonLabel}
+            managePreferencesUrl={managePreferencesUrl}
+          />
+        ),
+      } as NotificationChannelMessageMap[C];
+    }
+    case NOTIFICATION_CHANNELS.WEB_PUSH:
+      return {
+        title: translate('en', copy.pushTitleKey),
+        body: message,
+        url: copy.url,
         tag: getNotificationOccurrenceKey(intent),
       } as NotificationChannelMessageMap[C];
   }

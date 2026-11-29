@@ -100,6 +100,8 @@ describe('notification catalog', () => {
       // qualifies for pool/group context controls even though one of its two
       // events does not.
       NOTIFICATION_TOPICS.WISHLIST_CLAIM_CONFLICTS,
+      // Same split: the pool notices are POOL-scoped, the claimant ones not.
+      NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES,
     ];
 
     expect(getNotificationTopicsForContext('POOL')).toEqual(poolTopics);
@@ -135,6 +137,31 @@ describe('notification catalog', () => {
     expect(isNotificationType(NOTIFICATION_TYPES.UPCOMING_BIRTHDAY)).toBe(true);
     expect(isNotificationType('SOMETHING_NEW')).toBe(false);
     expect(isNotificationType(null)).toBe(false);
+  });
+
+  it('keeps claimant notices unscoped and pool notices scoped to their pool, all under one in-app-only topic', () => {
+    const claimant = [
+      NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED,
+      NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED,
+      NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED,
+    ];
+    const pool = [
+      NOTIFICATION_TYPES.POOL_ITEM_RECEIVED,
+      NOTIFICATION_TYPES.POOL_ITEM_REMOVED,
+      NOTIFICATION_TYPES.POOL_ITEM_RESTORED,
+    ];
+    for (const type of [...claimant, ...pool]) {
+      expect(getNotificationEventDefinition(type)).toMatchObject({
+        topic: NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES,
+        importance: 'IMPORTANT',
+        deliveryStrategy: 'PER_CHANNEL_LEDGER',
+        context: pool.includes(type) ? 'POOL' : 'NONE',
+      });
+    }
+    expect(
+      NOTIFICATION_TOPIC_CATALOG[NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES]
+        .defaults,
+    ).toEqual({ inAppEnabled: true, emailEnabled: false, pushEnabled: false });
   });
 
   it('maps both wishlist-claim events to one shared topic', () => {

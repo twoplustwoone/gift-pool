@@ -14,6 +14,12 @@ export const NOTIFICATION_TYPES = {
   POOL_DELIVERY_REMINDER: 'POOL_DELIVERY_REMINDER',
   WISHLIST_CLAIM_CONFLICT: 'WISHLIST_CLAIM_CONFLICT',
   WISHLIST_CLAIM_TRANSFERRED: 'WISHLIST_CLAIM_TRANSFERRED',
+  CLAIMED_ITEM_RECEIVED: 'CLAIMED_ITEM_RECEIVED',
+  CLAIMED_ITEM_REMOVED: 'CLAIMED_ITEM_REMOVED',
+  CLAIMED_ITEM_RESTORED: 'CLAIMED_ITEM_RESTORED',
+  POOL_ITEM_RECEIVED: 'POOL_ITEM_RECEIVED',
+  POOL_ITEM_REMOVED: 'POOL_ITEM_REMOVED',
+  POOL_ITEM_RESTORED: 'POOL_ITEM_RESTORED',
   EXCHANGE_STARTED: 'EXCHANGE_STARTED',
   EXCHANGE_NAMES_DRAWN: 'EXCHANGE_NAMES_DRAWN',
   EXCHANGE_REVEALED: 'EXCHANGE_REVEALED',
@@ -77,6 +83,26 @@ export function isWishlistClaimNotificationType(
 ): type is WishlistClaimNotificationType {
   return WISHLIST_CLAIM_NOTIFICATION_TYPES.includes(
     type as WishlistClaimNotificationType,
+  );
+}
+
+export const GIFT_PLAN_CHANGE_NOTIFICATION_TYPES = [
+  NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED,
+  NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED,
+  NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED,
+  NOTIFICATION_TYPES.POOL_ITEM_RECEIVED,
+  NOTIFICATION_TYPES.POOL_ITEM_REMOVED,
+  NOTIFICATION_TYPES.POOL_ITEM_RESTORED,
+] as const;
+
+export type GiftPlanChangeNotificationType =
+  (typeof GIFT_PLAN_CHANGE_NOTIFICATION_TYPES)[number];
+
+export function isGiftPlanChangeNotificationType(
+  type: NotificationType,
+): type is GiftPlanChangeNotificationType {
+  return GIFT_PLAN_CHANGE_NOTIFICATION_TYPES.includes(
+    type as GiftPlanChangeNotificationType,
   );
 }
 
@@ -161,6 +187,7 @@ export const NOTIFICATION_TOPICS = {
   ASSIGNMENTS: 'ASSIGNMENTS',
   ORGANIZER_NUDGES: 'ORGANIZER_NUDGES',
   WISHLIST_CLAIM_CONFLICTS: 'WISHLIST_CLAIM_CONFLICTS',
+  GIFT_PLAN_CHANGES: 'GIFT_PLAN_CHANGES',
   EXCHANGE_KEY_MOMENTS: 'EXCHANGE_KEY_MOMENTS',
   EXCHANGE_INVITATIONS: 'EXCHANGE_INVITATIONS',
   EXCHANGE_NOTES: 'EXCHANGE_NOTES',
@@ -279,6 +306,17 @@ export const NOTIFICATION_TOPIC_CATALOG = {
     label: 'Wishlist claim conflicts',
     description:
       'When a pool decides on a gift you already claimed, and when that conflict resolves.',
+    defaults: {
+      inAppEnabled: true,
+      emailEnabled: false,
+      pushEnabled: false,
+    },
+  },
+  [NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES]: {
+    category: NOTIFICATION_CATEGORIES.POOL_COORDINATION,
+    label: "Changes to gifts you're planning",
+    description:
+      'When someone already has an item you planned to give, takes it off their wishlist, or puts it back.',
     defaults: {
       inAppEnabled: true,
       emailEnabled: false,
@@ -455,6 +493,53 @@ export const NOTIFICATION_EVENT_CATALOG = {
   // consult.
   [NOTIFICATION_TYPES.WISHLIST_CLAIM_TRANSFERRED]: {
     topic: NOTIFICATION_TOPICS.WISHLIST_CLAIM_CONFLICTS,
+    importance: 'IMPORTANT',
+    context: 'POOL',
+    supportedChannels: allChannels,
+    deliveryStrategy: 'PER_CHANNEL_LEDGER',
+  },
+  // The claimant may share no group or pool with the owner, so there is no
+  // context whose mute could apply (same reasoning as WISHLIST_CLAIM_CONFLICT).
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED]: {
+    topic: NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES,
+    importance: 'IMPORTANT',
+    context: 'NONE',
+    supportedChannels: allChannels,
+    deliveryStrategy: 'PER_CHANNEL_LEDGER',
+  },
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED]: {
+    topic: NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES,
+    importance: 'IMPORTANT',
+    context: 'NONE',
+    supportedChannels: allChannels,
+    deliveryStrategy: 'PER_CHANNEL_LEDGER',
+  },
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED]: {
+    topic: NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES,
+    importance: 'IMPORTANT',
+    context: 'NONE',
+    supportedChannels: allChannels,
+    deliveryStrategy: 'PER_CHANNEL_LEDGER',
+  },
+  // Sent to each pool's own contributors, so a muted pool stays quiet.
+  // IMPORTANT because the default pool level is IMPORTANT_ONLY, and an OPEN
+  // pool still needs to hear that an idea it is weighing is gone.
+  [NOTIFICATION_TYPES.POOL_ITEM_RECEIVED]: {
+    topic: NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES,
+    importance: 'IMPORTANT',
+    context: 'POOL',
+    supportedChannels: allChannels,
+    deliveryStrategy: 'PER_CHANNEL_LEDGER',
+  },
+  [NOTIFICATION_TYPES.POOL_ITEM_REMOVED]: {
+    topic: NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES,
+    importance: 'IMPORTANT',
+    context: 'POOL',
+    supportedChannels: allChannels,
+    deliveryStrategy: 'PER_CHANNEL_LEDGER',
+  },
+  [NOTIFICATION_TYPES.POOL_ITEM_RESTORED]: {
+    topic: NOTIFICATION_TOPICS.GIFT_PLAN_CHANGES,
     importance: 'IMPORTANT',
     context: 'POOL',
     supportedChannels: allChannels,
@@ -715,6 +800,28 @@ type WishlistClaimConflictPayload = WishlistClaimEventPayload & {
   claimId: string;
 };
 
+// What the claimant already knew when they claimed: the item and whose
+// wishlist it is on. `transitionId` keys the delivery ledger.
+type ClaimedItemPayload = {
+  transitionId: string;
+  wishlistItemId: string;
+  itemTitle: string;
+  recipientName: string;
+  recipientUsername: string;
+};
+
+// `stage` says whether the item is one idea among several or the gift the
+// pool chose, which changes what the news means for the group.
+type PoolItemPayload = {
+  transitionId: string;
+  wishlistItemId: string;
+  itemTitle: string;
+  recipientName: string;
+  poolId: string;
+  poolTitle: string;
+  stage: 'IDEA' | 'CHOSEN';
+};
+
 // Exchange events name the exchange and its organizer, nothing else. There is
 // no giftee/gifter field on purpose: nothing in a notification body, push
 // preview, or metadata may identify a pairing.
@@ -752,6 +859,12 @@ type PayloadByType = {
   [NOTIFICATION_TYPES.POOL_DELIVERY_REMINDER]: OrganizerNudgePayload;
   [NOTIFICATION_TYPES.WISHLIST_CLAIM_CONFLICT]: WishlistClaimConflictPayload;
   [NOTIFICATION_TYPES.WISHLIST_CLAIM_TRANSFERRED]: WishlistClaimEventPayload;
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED]: ClaimedItemPayload;
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED]: ClaimedItemPayload;
+  [NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED]: ClaimedItemPayload;
+  [NOTIFICATION_TYPES.POOL_ITEM_RECEIVED]: PoolItemPayload;
+  [NOTIFICATION_TYPES.POOL_ITEM_REMOVED]: PoolItemPayload;
+  [NOTIFICATION_TYPES.POOL_ITEM_RESTORED]: PoolItemPayload;
   [NOTIFICATION_TYPES.EXCHANGE_STARTED]: ExchangeEventPayload & {
     giftGroupId: string;
     eventDate: Date;

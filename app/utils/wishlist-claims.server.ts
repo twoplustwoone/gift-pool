@@ -313,7 +313,7 @@ export async function releaseSoloClaimForItem(wishlistItemId: string): Promise<{
 export type SoloClaimEnding = 'RECEIVED' | 'WITHDRAWN';
 
 export type EndedSoloClaim = {
-  record: { id: string; claimedByUserId: string } | null;
+  record: { id: string; claimId: string; claimedByUserId: string } | null;
   settlement: ClaimSettlement | null;
 };
 
@@ -353,7 +353,11 @@ export async function endSoloClaimInTx(
   await tx.wishlistClaim.delete({ where: { id: claim.id } });
   const settlement = await settleItem(tx, wishlistItemId);
   return {
-    record: { id: record.id, claimedByUserId: claim.claimedByUserId },
+    record: {
+      id: record.id,
+      claimId: claim.id,
+      claimedByUserId: claim.claimedByUserId,
+    },
     settlement,
   };
 }

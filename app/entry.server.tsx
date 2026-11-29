@@ -14,6 +14,7 @@ import {
 } from 'react-router';
 import { cspNonceContext } from '../server/react-router-context.ts';
 import { getEnv, init } from './utils/env.server.ts';
+import { startItemTransitionSweep } from './utils/item-transition-sweep.server.ts';
 import { getInstanceInfo } from './utils/litefs.server.ts';
 import { NonceProvider } from './utils/nonce-provider.ts';
 import { makeTimings } from './utils/timing.server.ts';
@@ -23,6 +24,7 @@ const ABORT_DELAY = streamTimeout + 1000;
 
 init();
 global.ENV = getEnv();
+if (process.env.NODE_ENV !== 'test') startItemTransitionSweep();
 
 type DocRequestArgs = Parameters<HandleDocumentRequestFunction>;
 
