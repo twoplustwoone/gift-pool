@@ -262,18 +262,6 @@ describe('applyPendingItemMutations', () => {
     expect(result[0]!.title).toBe('Updated');
   });
 
-  it('removes item on delete', () => {
-    const items = [makeItem({ id: 'a' })];
-    const result = applyPendingItemMutations({
-      items,
-      pendingMutations: [
-        { type: 'delete', clientMutationId: 'cid1', itemId: 'a' },
-      ],
-      ownerId: 'owner1',
-    });
-    expect(result).toHaveLength(0);
-  });
-
   it('applies multiple mutations in order', () => {
     const items = [makeItem({ id: 'a' })];
     const result = applyPendingItemMutations({
@@ -294,12 +282,28 @@ describe('applyPendingItemMutations', () => {
           repeatable: false,
           updatedAt: new Date(),
         },
-        { type: 'delete', clientMutationId: 'cid2', itemId: 'a' },
+        {
+          type: 'upsert',
+          clientMutationId: 'cid2',
+          itemId: 'b',
+          title: 'B, renamed',
+          note: null,
+          url: null,
+          itemType: 'text',
+          categoryId: null,
+          hasImage: false,
+          imageSource: null,
+          status: 'ACTIVE',
+          repeatable: false,
+          updatedAt: new Date(),
+        },
       ],
       ownerId: 'owner1',
     });
-    expect(result).toHaveLength(1);
-    expect(result[0]!.id).toBe('b');
+    expect(result.map((item) => [item.id, item.title])).toEqual([
+      ['a', 'Item a'],
+      ['b', 'B, renamed'],
+    ]);
   });
 });
 

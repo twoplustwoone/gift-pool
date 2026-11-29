@@ -158,27 +158,21 @@ export const redensifyCategorySortOrder = (
   });
 };
 
-export type PendingItemMutation =
-  | {
-      type: 'upsert';
-      clientMutationId: string;
-      itemId: string;
-      title: string;
-      note: string | null;
-      url: string | null;
-      itemType: string;
-      repeatable: boolean;
-      categoryId: string | null;
-      hasImage: boolean;
-      imageSource: WishlistItemImageSource | null;
-      status: WishlistItemStatusValue;
-      updatedAt: Date;
-    }
-  | {
-      type: 'delete';
-      clientMutationId: string;
-      itemId: string;
-    };
+export type PendingItemMutation = {
+  type: 'upsert';
+  clientMutationId: string;
+  itemId: string;
+  title: string;
+  note: string | null;
+  url: string | null;
+  itemType: string;
+  repeatable: boolean;
+  categoryId: string | null;
+  hasImage: boolean;
+  imageSource: WishlistItemImageSource | null;
+  status: WishlistItemStatusValue;
+  updatedAt: Date;
+};
 
 export type PendingReorderMutation = {
   clientMutationId: string;
@@ -228,11 +222,6 @@ export const applyPendingItemMutations = ({
   let nextItems = [...items];
 
   for (const mutation of pendingMutations) {
-    if (mutation.type === 'delete') {
-      nextItems = nextItems.filter((item) => item.id !== mutation.itemId);
-      continue;
-    }
-
     const existingIndex = nextItems.findIndex(
       (item) => item.id === mutation.itemId,
     );
