@@ -573,6 +573,7 @@ describe('gift plan change notification rendering', () => {
     itemTitle: 'Casserole pot',
     recipientName: 'Maya',
     recipientUsername: 'maya',
+    recordId: 'record-1',
   };
   const pooled = {
     transitionId: 't1',
@@ -603,14 +604,19 @@ describe('gift plan change notification rendering', () => {
     expect(JSON.parse(inApp.metadata!)).toEqual({
       transitionId: 't1',
       wishlistItemId: 'item-1',
+      recordId: 'record-1',
     });
+    expect(JSON.parse(inApp.actions!)).toEqual([
+      { kind: 'GIFT_GIVER_YES', labelKey: 'notifications.giftGiver.soloYes' },
+      { kind: 'GIFT_GIVER_NO', labelKey: 'notifications.giftGiver.soloNo' },
+    ]);
     const push = await renderNotificationChannel(
       intent,
       NOTIFICATION_CHANNELS.WEB_PUSH,
     );
     expect(push).toEqual({
       title: 'They already have it',
-      body: 'Maya already has Casserole pot, so your claim is closed.',
+      body: 'Maya already has Casserole pot, so your claim is closed. Was it from you?',
       url: '/users/maya/wishlist',
       tag: 'item-transition:t1',
     });
@@ -621,11 +627,39 @@ describe('gift plan change notification rendering', () => {
     const html = renderToStaticMarkup(email.react);
     expect(email.subject).toBe('They already have it');
     expect(html).toContain(
-      'Maya already has Casserole pot, so your claim is closed.',
+      'Maya already has Casserole pot, so your claim is closed. Was it from you?',
     );
     expect(html).toContain('https://giftpool.example/users/maya/wishlist');
     expect(html).toContain('Open wishlist');
     expect(html).toContain('token=token-1');
+  });
+
+  it('asks only the organizer of a pool that chose the gift whether it was theirs', async () => {
+    const intent = (askManager: boolean) =>
+      ({
+        userId: 'organizer-1',
+        type: NOTIFICATION_TYPES.POOL_ITEM_RECEIVED,
+        context: { kind: 'POOL', poolId: 'pool-1' },
+        payload: { ...pooled, stage: 'CHOSEN', askManager },
+      }) as const;
+
+    const asked = await renderNotificationChannel(
+      intent(true),
+      NOTIFICATION_CHANNELS.IN_APP,
+    );
+    expect(asked.messageKey).toBe('notifications.poolItemReceived.askMessage');
+    expect(JSON.parse(asked.actions!)).toEqual([
+      { kind: 'GIFT_GIVER_YES', labelKey: 'notifications.giftGiver.poolYes' },
+      { kind: 'GIFT_GIVER_NO', labelKey: 'notifications.giftGiver.poolNo' },
+    ]);
+    const told = await renderNotificationChannel(
+      intent(false),
+      NOTIFICATION_CHANNELS.IN_APP,
+    );
+    expect(told.messageKey).toBe(
+      'notifications.poolItemReceived.chosenMessage',
+    );
+    expect(told.actions).toBeUndefined();
   });
 
   it.each([
@@ -637,13 +671,22 @@ describe('gift plan change notification rendering', () => {
       NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED,
       'Maya put Casserole pot back on their wishlist, and your claim is back too.',
     ],
-  ] as const)('words %s for the claimant', async (type, body) => {
-    const push = await renderNotificationChannel(
-      { userId: 'friend-1', type, payload: claimed },
-      NOTIFICATION_CHANNELS.WEB_PUSH,
-    );
-    expect(push.body).toBe(body);
-  });
+  ] as const)(
+    'words %s for the claimant, with nothing to answer',
+    async (type, body) => {
+      const intent = { userId: 'friend-1', type, payload: claimed };
+      const push = await renderNotificationChannel(
+        intent,
+        NOTIFICATION_CHANNELS.WEB_PUSH,
+      );
+      expect(push.body).toBe(body);
+      const inApp = await renderNotificationChannel(
+        intent,
+        NOTIFICATION_CHANNELS.IN_APP,
+      );
+      expect(inApp.actions).toBeUndefined();
+    },
+  );
 
   it('words a pool notice by whether the item was an idea or the chosen gift, and keys it per pool', async () => {
     createPreferenceToken.mockResolvedValue('token-1');
@@ -656,7 +699,7 @@ describe('gift plan change notification rendering', () => {
     const idea = {
       ...chosen,
       type: NOTIFICATION_TYPES.POOL_ITEM_RECEIVED,
-      payload: { ...pooled, stage: 'IDEA' },
+      payload: { ...pooled, stage: 'IDEA', askManager: true },
     } as const;
 
     expect(getNotificationOccurrenceKey(chosen)).toBe(
@@ -680,6 +723,9 @@ describe('gift plan change notification rendering', () => {
       targetUrl: '/pools/pool-1',
     });
     expect(JSON.parse(inApp.metadata!)).toMatchObject({ poolId: 'pool-1' });
+    // A pool still weighing ideas has given nothing, so even its organizer
+    // is not asked.
+    expect(inApp.actions).toBeUndefined();
     const email = await renderNotificationChannel(
       idea,
       NOTIFICATION_CHANNELS.EMAIL,

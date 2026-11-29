@@ -762,6 +762,7 @@ type GiftPlanChangeCopy = {
     | 'notifications.claimedItemRestored.message'
     | 'notifications.poolItemReceived.ideaMessage'
     | 'notifications.poolItemReceived.chosenMessage'
+    | 'notifications.poolItemReceived.askMessage'
     | 'notifications.poolItemRemoved.ideaMessage'
     | 'notifications.poolItemRemoved.chosenMessage'
     | 'notifications.poolItemRestored.ideaMessage'
@@ -776,7 +777,18 @@ type GiftPlanChangeCopy = {
   messageParams: Record<string, string>;
   url: string;
   buttonLabel: string;
+  // The bell's "Was it from you?" buttons. The answer route reads what to
+  // write from the notification's own metadata, never from the client.
+  question?: {
+    actions: Array<{ kind: string; labelKey: string }>;
+    metadata: Record<string, string>;
+  };
 };
+
+export const GIFT_GIVER_ANSWER_ACTIONS = {
+  YES: 'GIFT_GIVER_YES',
+  NO: 'GIFT_GIVER_NO',
+} as const;
 
 const CLAIMED_ITEM_COPY_NAME = {
   [NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED]: 'claimedItemReceived',
@@ -809,16 +821,38 @@ function getGiftPlanChangeCopy(
         },
         url: `/users/${intent.payload.recipientUsername}/wishlist`,
         buttonLabel: 'Open wishlist',
+        question:
+          intent.type === NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED
+            ? {
+                actions: [
+                  {
+                    kind: GIFT_GIVER_ANSWER_ACTIONS.YES,
+                    labelKey: 'notifications.giftGiver.soloYes',
+                  },
+                  {
+                    kind: GIFT_GIVER_ANSWER_ACTIONS.NO,
+                    labelKey: 'notifications.giftGiver.soloNo',
+                  },
+                ],
+                metadata: { recordId: intent.payload.recordId },
+              }
+            : undefined,
       };
     }
     case NOTIFICATION_TYPES.POOL_ITEM_RECEIVED:
     case NOTIFICATION_TYPES.POOL_ITEM_REMOVED:
     case NOTIFICATION_TYPES.POOL_ITEM_RESTORED: {
       const name = POOL_ITEM_COPY_NAME[intent.type];
+      const asks =
+        intent.type === NOTIFICATION_TYPES.POOL_ITEM_RECEIVED &&
+        intent.payload.askManager &&
+        intent.payload.stage === 'CHOSEN';
       const variant =
         intent.payload.stage === 'CHOSEN' ? 'chosenMessage' : 'ideaMessage';
       return {
-        messageKey: `notifications.${name}.${variant}`,
+        messageKey: asks
+          ? 'notifications.poolItemReceived.askMessage'
+          : `notifications.${name}.${variant}`,
         pushTitleKey: `notifications.${name}.pushTitle`,
         messageParams: {
           item: intent.payload.itemTitle,
@@ -827,6 +861,21 @@ function getGiftPlanChangeCopy(
         },
         url: `/pools/${intent.payload.poolId}`,
         buttonLabel: 'Open pool',
+        question: asks
+          ? {
+              actions: [
+                {
+                  kind: GIFT_GIVER_ANSWER_ACTIONS.YES,
+                  labelKey: 'notifications.giftGiver.poolYes',
+                },
+                {
+                  kind: GIFT_GIVER_ANSWER_ACTIONS.NO,
+                  labelKey: 'notifications.giftGiver.poolNo',
+                },
+              ],
+              metadata: {},
+            }
+          : undefined,
       };
     }
   }
@@ -852,7 +901,11 @@ async function renderGiftPlanChange<C extends NotificationChannel>(
           ...('poolId' in intent.payload
             ? { poolId: intent.payload.poolId }
             : {}),
+          ...copy.question?.metadata,
         }),
+        ...(copy.question
+          ? { actions: JSON.stringify(copy.question.actions) }
+          : {}),
         friendRequestId: null,
       } as NotificationChannelMessageMap[C];
     case NOTIFICATION_CHANNELS.EMAIL: {

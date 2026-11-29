@@ -808,6 +808,9 @@ type ClaimedItemPayload = {
   itemTitle: string;
   recipientName: string;
   recipientUsername: string;
+  // The claim record the notice is about. "Was it from you?" writes to it,
+  // and a newer claim on the same item gets a record of its own.
+  recordId: string;
 };
 
 // `stage` says whether the item is one idea among several or the gift the
@@ -862,7 +865,11 @@ type PayloadByType = {
   [NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED]: ClaimedItemPayload;
   [NOTIFICATION_TYPES.CLAIMED_ITEM_REMOVED]: ClaimedItemPayload;
   [NOTIFICATION_TYPES.CLAIMED_ITEM_RESTORED]: ClaimedItemPayload;
-  [NOTIFICATION_TYPES.POOL_ITEM_RECEIVED]: PoolItemPayload;
+  [NOTIFICATION_TYPES.POOL_ITEM_RECEIVED]: PoolItemPayload & {
+    // True for the organizer of a pool that chose the item: they are asked
+    // "Was it from your pool?". Everyone else just hears the news.
+    askManager: boolean;
+  };
   [NOTIFICATION_TYPES.POOL_ITEM_REMOVED]: PoolItemPayload;
   [NOTIFICATION_TYPES.POOL_ITEM_RESTORED]: PoolItemPayload;
   [NOTIFICATION_TYPES.EXCHANGE_STARTED]: ExchangeEventPayload & {

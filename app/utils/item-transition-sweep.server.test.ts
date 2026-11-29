@@ -302,6 +302,24 @@ describe('runItemTransitionSweep', () => {
     }
   });
 
+  it('asks the organizer of the pool that chose a received item, and only them, whether it was theirs', async () => {
+    const { owner, friend, other, item } = await fixture();
+    const chose = await pool(other.id, owner.id, [other.id, friend.id]);
+    await choose(chose.id, (await idea(chose.id, other.id, item.id)).id);
+    await markItemReceived(owner.id, item.id);
+
+    await runItemTransitionSweep(afterGrace());
+
+    const asked = Object.fromEntries(
+      queued().map((intent) => [
+        intent.userId,
+        intent.type === NOTIFICATION_TYPES.POOL_ITEM_RECEIVED &&
+          intent.payload.askManager,
+      ]),
+    );
+    expect(asked).toEqual({ [other.id]: true, [friend.id]: false });
+  });
+
   it('tells the claimant and every pool still weighing a put-back item', async () => {
     const { owner, friend, other, item } = await fixture();
     await soloClaim(item.id, friend.id);
