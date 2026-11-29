@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '#app/utils/db.server.ts';
 import { createUser } from '#tests/db-utils.ts';
 import {
+  ITEM_TRANSITION_SWEEP_INTERVAL_MS,
   itemTransitionSweepTick,
   runItemTransitionSweep,
+  startItemTransitionSweep,
 } from './item-transition-sweep.server.ts';
 import {
   NOTIFICATION_CHANNELS,
@@ -27,10 +29,11 @@ const instance = vi.hoisted(() => ({
 const queueNotification = vi.hoisted(() => vi.fn());
 const queueLogEvent = vi.hoisted(() => vi.fn());
 const resolvePolicies = vi.hoisted(() => vi.fn());
+const captureException = vi.hoisted(() => vi.fn());
 
 vi.mock('@sentry/react-router', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  captureException: vi.fn(),
+  captureException,
   suppressTracing: async (callback: () => Promise<unknown>) => {
     tracing.suppressed = true;
     try {
@@ -157,7 +160,49 @@ describe('itemTransitionSweepTick', () => {
   });
 });
 
+describe('startItemTransitionSweep', () => {
+  it('runs one interval per process even when started again', async () => {
+    vi.useFakeTimers();
+    try {
+      startItemTransitionSweep();
+      startItemTransitionSweep();
+      await vi.advanceTimersByTimeAsync(ITEM_TRANSITION_SWEEP_INTERVAL_MS);
+      expect(instance.calledWhileSuppressed).toEqual([true]);
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('runItemTransitionSweep', () => {
+  it('keeps going past a transition whose announcement fails', async () => {
+    const { owner, friend, other, item } = await fixture();
+    const weighing = await pool(other.id, owner.id, [other.id]);
+    await idea(weighing.id, other.id, item.id);
+    await markItemNotWanted(owner.id, item.id);
+    const second = await prisma.wishlistItem.create({
+      data: { ownerId: owner.id, title: 'Kettle', type: 'item', sortOrder: 1 },
+    });
+    await soloClaim(second.id, friend.id);
+    await markItemReceived(owner.id, second.id);
+    resolvePolicies.mockImplementationOnce(() => {
+      throw new Error('policy read failed');
+    });
+
+    expect(await runItemTransitionSweep(afterGrace())).toEqual({
+      finalized: 2,
+    });
+
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(queued()).toEqual([
+      expect.objectContaining({
+        userId: friend.id,
+        type: NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED,
+      }),
+    ]);
+  });
+
   it('tells the friend whose claim closed, once, and never the owner', async () => {
     const { owner, friend, item } = await fixture();
     await soloClaim(item.id, friend.id);

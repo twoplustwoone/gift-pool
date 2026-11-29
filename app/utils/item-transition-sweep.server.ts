@@ -207,8 +207,10 @@ async function notifyPools(
 
 /**
  * Finalizes every transition whose window has closed, oldest first, and
- * announces each one. One failing transition goes to Sentry and does not
- * stop the rest; it is retried on the next tick unless it finalized.
+ * announces each one. A failing transition goes to Sentry and does not stop
+ * the rest. If it failed before finalizing, the next tick retries it. If the
+ * announcement failed after, its notices are lost: delivery is at-most-once
+ * here, as in every other fan-out that runs after its transaction commits.
  */
 export async function runItemTransitionSweep(
   now: Date = new Date(),
