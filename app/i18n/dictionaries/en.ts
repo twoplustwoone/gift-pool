@@ -101,6 +101,34 @@ export const en = {
         'The other claim on {{item}} for {{recipient}} was released — {{pool}} now holds it, so there’s no more duplicate risk from that claim.',
       pushTitle: 'Duplicate risk cleared',
     },
+    claimedItemReceived: {
+      message: '{{recipient}} already has {{item}}, so your claim is closed.',
+      pushTitle: 'They already have it',
+    },
+    claimedItemRemoved: {
+      message:
+        '{{recipient}} removed {{item}} from their wishlist, so your claim was released.',
+      pushTitle: 'Your claim was released',
+    },
+    claimedItemRestored: {
+      message:
+        '{{recipient}} put {{item}} back on their wishlist, and your claim is back too.',
+      pushTitle: 'Your claim is back',
+    },
+    poolItemReceived: {
+      ideaMessage:
+        '{{recipient}} already has {{item}}, one of the ideas in {{pool}}. It stays an idea until the group removes it.',
+      chosenMessage:
+        '{{recipient}} already has {{item}}, the gift {{pool}} chose, so someone may have given it.',
+      pushTitle: 'They already have it',
+    },
+    poolItemRemoved: {
+      ideaMessage:
+        '{{recipient}} took {{item}} off their wishlist. It stays an idea in {{pool}} until the group removes it.',
+      chosenMessage:
+        '{{recipient}} took {{item}}, the gift {{pool}} chose, off their wishlist.',
+      pushTitle: 'Off their wishlist',
+    },
     // Exchange copy never names a drawn person — the bell and the push preview
     // are screens someone else can read over a shoulder.
     exchangeStarted: {
