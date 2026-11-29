@@ -597,8 +597,9 @@ describe('gift plan change notification rendering', () => {
       intent,
       NOTIFICATION_CHANNELS.IN_APP,
     );
+    // Only the bell can answer, so only the bell asks.
     expect(inApp).toMatchObject({
-      messageKey: 'notifications.claimedItemReceived.message',
+      messageKey: 'notifications.claimedItemReceived.askMessage',
       targetUrl: '/users/maya/wishlist',
     });
     expect(JSON.parse(inApp.metadata!)).toEqual({
@@ -616,7 +617,7 @@ describe('gift plan change notification rendering', () => {
     );
     expect(push).toEqual({
       title: 'They already have it',
-      body: 'Maya already has Casserole pot, so your claim is closed. Was it from you?',
+      body: 'Maya already has Casserole pot, so your claim is closed.',
       url: '/users/maya/wishlist',
       tag: 'item-transition:t1',
     });
@@ -627,8 +628,9 @@ describe('gift plan change notification rendering', () => {
     const html = renderToStaticMarkup(email.react);
     expect(email.subject).toBe('They already have it');
     expect(html).toContain(
-      'Maya already has Casserole pot, so your claim is closed. Was it from you?',
+      'Maya already has Casserole pot, so your claim is closed.',
     );
+    expect(html).not.toContain('Was it from you?');
     expect(html).toContain('https://giftpool.example/users/maya/wishlist');
     expect(html).toContain('Open wishlist');
     expect(html).toContain('token=token-1');
@@ -652,6 +654,13 @@ describe('gift plan change notification rendering', () => {
       { kind: 'GIFT_GIVER_YES', labelKey: 'notifications.giftGiver.poolYes' },
       { kind: 'GIFT_GIVER_NO', labelKey: 'notifications.giftGiver.poolNo' },
     ]);
+    const askedByPush = await renderNotificationChannel(
+      intent(true),
+      NOTIFICATION_CHANNELS.WEB_PUSH,
+    );
+    expect(askedByPush.body).toBe(
+      'Maya already has Casserole pot, the gift Maya turns 30 chose, so someone may have given it.',
+    );
     const told = await renderNotificationChannel(
       intent(false),
       NOTIFICATION_CHANNELS.IN_APP,

@@ -762,7 +762,6 @@ type GiftPlanChangeCopy = {
     | 'notifications.claimedItemRestored.message'
     | 'notifications.poolItemReceived.ideaMessage'
     | 'notifications.poolItemReceived.chosenMessage'
-    | 'notifications.poolItemReceived.askMessage'
     | 'notifications.poolItemRemoved.ideaMessage'
     | 'notifications.poolItemRemoved.chosenMessage'
     | 'notifications.poolItemRestored.ideaMessage'
@@ -777,9 +776,14 @@ type GiftPlanChangeCopy = {
   messageParams: Record<string, string>;
   url: string;
   buttonLabel: string;
-  // The bell's "Was it from you?" buttons. The answer route reads what to
-  // write from the notification's own metadata, never from the client.
+  // The bell's "Was it from you?" buttons. Only the bell can answer, so the
+  // question wording is in-app only; email and push carry the news alone.
+  // The answer route reads what to write from the notification's own
+  // metadata, never from the client.
   question?: {
+    messageKey:
+      | 'notifications.claimedItemReceived.askMessage'
+      | 'notifications.poolItemReceived.askMessage';
     actions: Array<{ kind: string; labelKey: string }>;
     metadata: Record<string, string>;
   };
@@ -824,6 +828,7 @@ function getGiftPlanChangeCopy(
         question:
           intent.type === NOTIFICATION_TYPES.CLAIMED_ITEM_RECEIVED
             ? {
+                messageKey: 'notifications.claimedItemReceived.askMessage',
                 actions: [
                   {
                     kind: GIFT_GIVER_ANSWER_ACTIONS.YES,
@@ -850,9 +855,7 @@ function getGiftPlanChangeCopy(
       const variant =
         intent.payload.stage === 'CHOSEN' ? 'chosenMessage' : 'ideaMessage';
       return {
-        messageKey: asks
-          ? 'notifications.poolItemReceived.askMessage'
-          : `notifications.${name}.${variant}`,
+        messageKey: `notifications.${name}.${variant}`,
         pushTitleKey: `notifications.${name}.pushTitle`,
         messageParams: {
           item: intent.payload.itemTitle,
@@ -863,6 +866,7 @@ function getGiftPlanChangeCopy(
         buttonLabel: 'Open pool',
         question: asks
           ? {
+              messageKey: 'notifications.poolItemReceived.askMessage',
               actions: [
                 {
                   kind: GIFT_GIVER_ANSWER_ACTIONS.YES,
@@ -892,7 +896,7 @@ async function renderGiftPlanChange<C extends NotificationChannel>(
     case NOTIFICATION_CHANNELS.IN_APP:
       return {
         status: 'UNREAD',
-        messageKey: copy.messageKey,
+        messageKey: copy.question?.messageKey ?? copy.messageKey,
         messageParams: JSON.stringify(copy.messageParams),
         targetUrl: copy.url,
         metadata: JSON.stringify({

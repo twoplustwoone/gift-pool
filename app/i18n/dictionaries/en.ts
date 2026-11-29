@@ -102,7 +102,8 @@ export const en = {
       pushTitle: 'Duplicate risk cleared',
     },
     claimedItemReceived: {
-      message:
+      message: '{{recipient}} already has {{item}}, so your claim is closed.',
+      askMessage:
         '{{recipient}} already has {{item}}, so your claim is closed. Was it from you?',
       pushTitle: 'They already have it',
     },
