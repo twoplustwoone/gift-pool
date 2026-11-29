@@ -154,7 +154,11 @@ export type FinalizedItemTransition = {
   kind: ItemTransitionKind;
   wishlistItemId: string;
   ownerId: string;
-  endedClaim: { recordId: string; claimedByUserId: string } | null;
+  endedClaim: {
+    recordId: string;
+    claimId: string;
+    claimedByUserId: string;
+  } | null;
   reinstatedClaim: { recordId: string; claimedByUserId: string } | null;
   transferredToPool: { poolId: string; claimId: string } | null;
   hardDeleted: boolean;
@@ -238,6 +242,7 @@ export async function finalizeItemTransition(
     });
     result.endedClaim = ended.record && {
       recordId: ended.record.id,
+      claimId: ended.record.claimId,
       claimedByUserId: ended.record.claimedByUserId,
     };
     result.transferredToPool = ended.settlement;
