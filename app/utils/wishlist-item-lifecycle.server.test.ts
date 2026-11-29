@@ -375,6 +375,30 @@ describe('restoring after the window', () => {
     expect(await claimOn(item.id)).toBeNull();
   });
 
+  it('lets the owner mark a brought-back removed item as received before the restore goes through', async () => {
+    const { owner, friend, item } = await fixture();
+    await soloClaim(item.id, friend.id);
+    const removal = await markItemNotWanted(owner.id, item.id);
+    await finalized(removal.ok ? removal.transitionId : null);
+    const restore = await restoreItem(owner.id, item.id);
+
+    const received = await markItemReceived(owner.id, item.id);
+
+    expect(received).toMatchObject({ ok: true, status: 'ARCHIVED' });
+    expect(await itemStatus(item.id)).toBe('ARCHIVED');
+    expect(
+      restore.ok &&
+        (await finalizeItemTransition(restore.transitionId!, afterGrace())),
+    ).toBeNull();
+    const done = await finalized(received.ok ? received.transitionId : null);
+    expect(done).toMatchObject({
+      kind: 'RECEIVED',
+      endedClaim: null,
+      reinstatedClaim: null,
+    });
+    expect(await claimOn(item.id)).toBeNull();
+  });
+
   it('restores an item archived before transitions existed, with no claim to hand back', async () => {
     const { owner, item } = await fixture();
     await prisma.wishlistItem.update({

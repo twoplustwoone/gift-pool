@@ -92,7 +92,13 @@ async function transitionItem(
         }
       : { status: item.status as ItemStatus, previousId: head?.id ?? null };
 
-    if (base.status !== rule.to && !rule.from.includes(base.status)) {
+    // A late undo can leave a removed item ACTIVE behind a pending restore.
+    // What the owner sees decides the action, so "Already got it" still works.
+    if (
+      base.status !== rule.to &&
+      !rule.from.includes(base.status) &&
+      !rule.from.includes(item.status as ItemStatus)
+    ) {
       return { ok: false, reason: 'not-found' };
     }
     if (pending) {
