@@ -6,14 +6,13 @@ import {
   markItemNotWanted,
   markItemReceived,
   restoreItem,
-  undoItemTransition,
 } from '#app/utils/wishlist-item-lifecycle.server.ts';
-import { wishlistItemChanges } from '#app/utils/wishlist.ts';
+import { ownerItemChanges } from '#app/utils/wishlist.ts';
 
 const WishlistItemChangeSchema = z.object({
   intent: z.literal('change-wishlist-item'),
   wishlistItemId: z.string(),
-  change: z.enum(wishlistItemChanges),
+  change: z.enum(ownerItemChanges),
   clientMutationId: z.string().min(1).optional(),
 });
 
@@ -21,12 +20,13 @@ const APPLY_CHANGE = {
   RECEIVED: markItemReceived,
   NOT_WANTED: markItemNotWanted,
   RESTORED: restoreItem,
-  UNDO: undoItemTransition,
 } as const;
 
 /**
- * The owner's "Already got it", "Don't want it anymore", "Put back" and the
- * toast's Undo. Claims, pools and notifications are settled later by the
+ * The owner's "Already got it", "Don't want it anymore" and "Put back". The
+ * toast's Undo sends whichever of these returns the item to where it was;
+ * the lifecycle folds it into the pending change, so a quick undo sends
+ * nobody anything. Claims, pools and notifications are settled later by the
  * item-transition sweep, so this answers the same way whether or not anyone
  * had claimed the item.
  */

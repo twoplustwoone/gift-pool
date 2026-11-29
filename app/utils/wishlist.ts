@@ -11,16 +11,10 @@ export type WishlistItemStatusValue = (typeof wishlistItemStatuses)[number];
 
 export const REMOVED_WISHLIST_ITEM_STATUS = 'REMOVED';
 
-// What an owner can do to an item from the wishlist or Past items. UNDO
-// reverts whichever of the others is still inside its undo window.
-export const wishlistItemChanges = [
-  'RECEIVED',
-  'NOT_WANTED',
-  'RESTORED',
-  'UNDO',
-] as const;
-export type WishlistItemChange = (typeof wishlistItemChanges)[number];
-export type OwnerItemChange = Exclude<WishlistItemChange, 'UNDO'>;
+// What an owner can do to an item from the wishlist or Past items. The
+// toast's Undo is one of these too: the move back to where the item was.
+export const ownerItemChanges = ['RECEIVED', 'NOT_WANTED', 'RESTORED'] as const;
+export type OwnerItemChange = (typeof ownerItemChanges)[number];
 
 // An item the owner no longer wants stays in the table while a claim or a
 // pool idea still points at it. Owner- and friend-facing reads spread this so

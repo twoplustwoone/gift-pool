@@ -4,10 +4,7 @@ import { toast } from 'sonner';
 
 import { track } from '#app/utils/analytics.client.ts';
 import { createClientMutationId } from '#app/utils/client-mutation-id.ts';
-import {
-  type OwnerItemChange,
-  type WishlistItemChange,
-} from '#app/utils/wishlist.ts';
+import { type OwnerItemChange } from '#app/utils/wishlist.ts';
 
 import {
   compareItemsBySortOrder,
@@ -98,7 +95,7 @@ export const useWishlistItemChanges = ({
   const send = useCallback(
     (
       itemId: string,
-      change: WishlistItemChange,
+      change: OwnerItemChange,
       onFailure: (message: string) => void,
     ) => {
       inFlightRef.current += 1;
@@ -155,10 +152,17 @@ export const useWishlistItemChanges = ({
       clearUndoTimer();
       toast.dismiss(UNDO_TOAST_ID);
       setItems((prev) => restoreSnapshot(prev, snapshot));
-      send(snapshot.item.id, 'UNDO', (message) => {
-        toast.error('Unable to undo', { description: message });
-      });
+      // Undo is the move back to where the item was, not a revert of the
+      // server's pending change: when this tap cancelled an earlier pending
+      // one (a put-back, say), only the move back restores that too.
       const backOnWishlist = snapshot.item.status === 'ACTIVE';
+      send(
+        snapshot.item.id,
+        backOnWishlist ? 'RESTORED' : 'RECEIVED',
+        (message) => {
+          toast.error('Unable to undo', { description: message });
+        },
+      );
       toast.success(
         backOnWishlist ? 'Back on your wishlist' : 'Back in Past items',
         { duration: 2000 },

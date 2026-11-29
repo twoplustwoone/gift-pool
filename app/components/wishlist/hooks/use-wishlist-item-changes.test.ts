@@ -114,7 +114,7 @@ describe('useWishlistItemChanges', () => {
 
     await act(async () => pending[0]!.resolve(true));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(pending.map((p) => p.change)).toEqual(['NOT_WANTED', 'UNDO']);
+    expect(pending.map((p) => p.change)).toEqual(['NOT_WANTED', 'RESTORED']);
     expect(revalidate).not.toHaveBeenCalled();
 
     await act(async () => pending[1]!.resolve(true));
@@ -153,6 +153,30 @@ describe('useWishlistItemChanges', () => {
     expect(result.current.items.find((i) => i.id === 'a')?.status).toBe(
       'ACTIVE',
     );
+  });
+
+  it('sends an undone removal from Past items back to Past items', async () => {
+    const { pending } = deferredFetch();
+    const { result } = renderHook(() =>
+      useWishlistItemChanges({
+        serverItems: PAST_ITEMS,
+        userId: 'owner',
+        onViewChange: vi.fn(),
+      }),
+    );
+
+    act(() => result.current.handleItemChange('a', 'NOT_WANTED'));
+    act(() => undoAction()());
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await act(async () => pending[0]!.resolve(true));
+
+    await waitFor(() =>
+      expect(pending.map((p) => p.change)).toEqual(['NOT_WANTED', 'RECEIVED']),
+    );
+    expect(result.current.items[0]?.status).toBe('ARCHIVED');
+    expect(toast.success).toHaveBeenCalledWith('Back in Past items', {
+      duration: 2000,
+    });
   });
 
   it('puts a past item back on the wishlist with no undo toast', async () => {

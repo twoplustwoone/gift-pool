@@ -101,9 +101,9 @@ test('each owner choice moves the item, and undo puts it back where it was', asy
 
   for (const [choice, status] of [
     ['RECEIVED', 'ARCHIVED'],
-    ['UNDO', 'ACTIVE'],
+    ['RESTORED', 'ACTIVE'],
     ['NOT_WANTED', 'REMOVED'],
-    ['UNDO', 'ACTIVE'],
+    ['RESTORED', 'ACTIVE'],
   ] as const) {
     const response = await change(cookie, item.id, choice);
     expect(getRouteResultStatus(response)).toBe(200);
@@ -155,7 +155,7 @@ test('rejects an unknown change', async () => {
   const { user: owner, cookie } = await createUserWithSession();
   const item = await createWishlistItem({ ownerId: owner.id });
 
-  const response = await change(cookie, item.id, 'ARCHIVED');
+  const response = await change(cookie, item.id, 'UNDO');
 
   expect(getRouteResultStatus(response)).toBe(400);
   expect(await itemStatus(item.id)).toBe('ACTIVE');
