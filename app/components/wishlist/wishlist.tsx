@@ -20,12 +20,13 @@ import {
 } from '#app/routes/wishlist+/__wishlist-item-editor';
 import { createClientMutationId } from '#app/utils/client-mutation-id.ts';
 
+import { type OwnerItemChange } from '#app/utils/wishlist.ts';
 import { Button } from '../ui/button.tsx';
 import { Stack, Text } from '../ui-kit';
 import { useWishlistCategoryMutations } from './hooks/use-wishlist-category-mutations';
+import { useWishlistItemChanges } from './hooks/use-wishlist-item-changes';
 import { useWishlistItemMutations } from './hooks/use-wishlist-item-mutations';
 import { useWishlistReorder } from './hooks/use-wishlist-reorder';
-import { useWishlistStatusUpdate } from './hooks/use-wishlist-status-update';
 import { PastEducationCallout, PastWishlistItems } from './past-wishlist-items';
 import {
   CategoryItemsGrid,
@@ -107,7 +108,7 @@ type WishlistActiveViewProps = Readonly<{
   defaultCategory: { id: null; name: string; order: number } | null;
   displayName: string;
   dragState: ReturnType<typeof useWishlistReorder>['dragState'];
-  handleStatusChange: (itemId: string, status: any) => boolean | void;
+  handleItemChange: (itemId: string, change: OwnerItemChange) => void;
   isCategoryReorderMode: boolean;
   isItemReorderMode: boolean;
   isOwner: boolean;
@@ -274,7 +275,7 @@ function WishlistActiveView({
   defaultCategory,
   displayName,
   dragState,
-  handleStatusChange,
+  handleItemChange,
   isCategoryReorderMode,
   isItemReorderMode,
   isOwner,
@@ -330,7 +331,7 @@ function WishlistActiveView({
         onOpenQuickAdd={onOpenQuickAdd}
         onMoveItemByOffset={onMoveItemByOffset}
         onMoveItemToCategory={onMoveItemToCategory}
-        onStatusChange={handleStatusChange}
+        onItemChange={handleItemChange}
       />
     );
   };
@@ -386,7 +387,7 @@ function WishlistActiveView({
           itemById,
           itemIdsByCategoryKey,
         )}
-        onStatusChange={handleStatusChange}
+        onItemChange={handleItemChange}
         optimisticCategories={optimisticCategories}
       />
     );
@@ -500,7 +501,7 @@ function WishlistBody({
             markEducationSeen();
             handleViewChange('past');
           }}
-          onStatusChange={activeViewProps.handleStatusChange}
+          onItemChange={activeViewProps.handleItemChange}
         />
       )}
       <p className="pt-2 text-center text-xs text-muted-foreground/70">
@@ -566,8 +567,7 @@ function splitCategories(
 ) {
   const defaultCategory =
     (categories.find((category) => category.id === null) as
-      | { id: null; name: string; order: number }
-      | undefined) ?? null;
+      { id: null; name: string; order: number } | undefined) ?? null;
   const customCategories = categories.filter(
     (category): category is WishlistCategory => category.id !== null,
   );
@@ -718,8 +718,8 @@ export const Wishlist = ({
     setItems,
     showEducation,
     markEducationSeen,
-    handleStatusChange,
-  } = useWishlistStatusUpdate({
+    handleItemChange,
+  } = useWishlistItemChanges({
     serverItems: user.wishlistItems,
     userId: user.id,
     onViewChange: handleViewChange,
@@ -833,7 +833,7 @@ export const Wishlist = ({
           ref={quickAddEditorRef}
           categories={optimisticCategories}
           defaultCategoryId={quickAddCategoryId}
-          onStatusChange={handleStatusChange}
+          onItemChange={handleItemChange}
           showDefaultTrigger={false}
           hideFloatingTrigger
         />
@@ -863,7 +863,7 @@ export const Wishlist = ({
           displayName={displayName}
           dragState={dragState}
           finishReorderMode={finishReorderMode}
-          handleStatusChange={handleStatusChange}
+          handleItemChange={handleItemChange}
           handleViewChange={handleViewChange}
           isCategoryReorderMode={isCategoryReorderMode}
           isItemReorderMode={isItemReorderMode}

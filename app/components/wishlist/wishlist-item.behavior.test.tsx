@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DeleteWishlistItem, WishlistItem } from './wishlist-item';
+import { WishlistItem } from './wishlist-item';
 
 const mockOpenView = vi.fn();
 const mockOpenEdit = vi.fn();
@@ -253,41 +253,6 @@ describe('wishlist item behavior', () => {
 
     expect(mockOpenView).toHaveBeenCalledWith();
     expect(mockOpenEdit).not.toHaveBeenCalled();
-  });
-
-  it('attaches a client mutation id on delete submit and tracks the archive analytics event', async () => {
-    deleteFetcherState.data = {
-      analyticsEventId: 'archive-1',
-      success: true,
-    };
-    fetcherMode = 'delete';
-
-    render(
-      <DeleteWishlistItem
-        id="item-1"
-        open={true}
-        onOpenChange={vi.fn()}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(track).toHaveBeenCalledWith('wishlist_item_archived', undefined, {
-        eventId: 'archive-1',
-        requestId: 'fallback-request',
-      });
-    });
-
-    const form = screen.getByRole('button', { name: 'Delete' }).closest('form');
-    if (!(form instanceof HTMLFormElement)) {
-      throw new Error('Expected delete form');
-    }
-
-    fireEvent.submit(form);
-
-    const mutationIdInput = form.elements.namedItem(
-      'clientMutationId',
-    ) as HTMLInputElement | null;
-    expect(mutationIdInput?.value).toBeTruthy();
   });
 
   it('does not render an item as free after a release that transfers the claim to a pool', async () => {

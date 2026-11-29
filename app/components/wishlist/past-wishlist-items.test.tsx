@@ -5,13 +5,18 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { createRoutesStub } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
-import { PastEducationCallout, PastWishlistItemCard, PastWishlistItems } from './past-wishlist-items';
-import  { type WishlistItem } from './wishlist-item-state';
+import {
+  PastEducationCallout,
+  PastWishlistItemCard,
+  PastWishlistItems,
+} from './past-wishlist-items';
+import { type WishlistItem } from './wishlist-item-state';
 
 vi.mock('#app/routes/wishlist+/__wishlist-item-editor', () => {
   const React = require('react');
-  const WishlistItemEditor = React.forwardRef(({ trigger }: any, _ref: any) =>
-    trigger ?? React.createElement('div', null, 'editor'),
+  const WishlistItemEditor = React.forwardRef(
+    ({ trigger }: any, _ref: any) =>
+      trigger ?? React.createElement('div', null, 'editor'),
   );
   return { WishlistItemEditor };
 });
@@ -29,7 +34,9 @@ vi.mock('react-router', async () => {
   };
 });
 
-const makeItem = (overrides: Partial<WishlistItem> & { id: string }): WishlistItem => ({
+const makeItem = (
+  overrides: Partial<WishlistItem> & { id: string },
+): WishlistItem => ({
   id: overrides.id,
   title: overrides.title ?? `Item ${overrides.id}`,
   ownerId: 'owner1',
@@ -59,10 +66,10 @@ describe('PastEducationCallout', () => {
       },
     ]);
     render(<App />);
-    expect(screen.getByText('Item moved to Past items')).toBeInTheDocument();
+    expect(screen.getByText('Saved to Past items')).toBeInTheDocument();
   });
 
-  it('"Got it" calls onDismissEducation', () => {
+  it('"Dismiss" calls onDismissEducation', () => {
     const onDismiss = vi.fn();
     const App = createRoutesStub([
       {
@@ -76,7 +83,7 @@ describe('PastEducationCallout', () => {
       },
     ]);
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /got it/i }));
+    fireEvent.click(screen.getByRole('button', { name: /dismiss/i }));
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
@@ -113,7 +120,7 @@ describe('PastWishlistItems', () => {
             showEducation={false}
             onDismissEducation={() => {}}
             onViewPast={() => {}}
-            onStatusChange={() => {}}
+            onItemChange={() => {}}
           />
         ),
       },
@@ -134,7 +141,7 @@ describe('PastWishlistItems', () => {
             showEducation={false}
             onDismissEducation={() => {}}
             onViewPast={() => {}}
-            onStatusChange={() => {}}
+            onItemChange={() => {}}
           />
         ),
       },
@@ -157,13 +164,13 @@ describe('PastWishlistItems', () => {
             showEducation={true}
             onDismissEducation={() => {}}
             onViewPast={() => {}}
-            onStatusChange={() => {}}
+            onItemChange={() => {}}
           />
         ),
       },
     ]);
     render(<App />);
-    expect(screen.getByText('Item moved to Past items')).toBeInTheDocument();
+    expect(screen.getByText('Saved to Past items')).toBeInTheDocument();
   });
 });
 
@@ -178,7 +185,7 @@ describe('PastWishlistItemCard', () => {
             item={item}
             isOwner={true}
             categories={[]}
-            onStatusChange={() => {}}
+            onItemChange={() => {}}
           />
         ),
       },
@@ -206,7 +213,7 @@ describe('PastWishlistItemCard', () => {
             item={item}
             isOwner={true}
             categories={[]}
-            onStatusChange={() => {}}
+            onItemChange={() => {}}
           />
         ),
       },

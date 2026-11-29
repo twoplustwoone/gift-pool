@@ -1,7 +1,13 @@
 /**
  * @vitest-environment jsdom
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -78,7 +84,68 @@ beforeEach(() => {
 });
 
 describe('WishlistItemEditor status section', () => {
-  it('renders active state with remove action and no dropdown', async () => {
+  it('offers the two reasons for an item on the wishlist and reports the one chosen', async () => {
+    const onItemChange = vi.fn();
+    render(
+      <WishlistItemEditor
+        wishlistItem={{ ...baseItem, status: 'ACTIVE' }}
+        canEdit
+        initialMode="view"
+        onItemChange={onItemChange}
+        trigger={<button type="button">Open</button>}
+      />,
+    );
+
+    await userEvent.click(screen.getByText('Open'));
+
+    expect(screen.getAllByRole('button', { name: /edit item/i })).toHaveLength(
+      1,
+    );
+    expect(screen.queryByRole('combobox', { name: /item status/i })).toBeNull();
+    expect(screen.getAllByText('On wishlist')).toHaveLength(2);
+    expect(screen.getByText('Visible to friends')).toBeInTheDocument();
+    expect(
+      screen.getByText('Why is it coming off your wishlist?'),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: /don't want it anymore/i }),
+    );
+    expect(onItemChange).toHaveBeenCalledExactlyOnceWith(
+      baseItem.id,
+      'NOT_WANTED',
+    );
+  });
+
+  it('puts a past item back on the wishlist', async () => {
+    const onItemChange = vi.fn();
+    render(
+      <WishlistItemEditor
+        wishlistItem={{ ...baseItem, status: 'ARCHIVED' }}
+        canEdit
+        initialMode="view"
+        onItemChange={onItemChange}
+        trigger={<button type="button">Open</button>}
+      />,
+    );
+
+    await userEvent.click(screen.getByText('Open'));
+
+    expect(screen.queryByRole('combobox', { name: /item status/i })).toBeNull();
+    expect(screen.getAllByText('Past item')).toHaveLength(2);
+    expect(screen.getByText('Not shown on your wishlist')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /already got it/i }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: /restore to wishlist/i }),
+    );
+    expect(onItemChange).toHaveBeenCalledExactlyOnceWith(
+      baseItem.id,
+      'RESTORED',
+    );
+  });
+
+  it('offers no changes outside the owner list', async () => {
     render(
       <WishlistItemEditor
         wishlistItem={{ ...baseItem, status: 'ACTIVE' }}
@@ -90,48 +157,10 @@ describe('WishlistItemEditor status section', () => {
 
     await userEvent.click(screen.getByText('Open'));
 
-    expect(screen.getAllByRole('button', { name: /edit item/i })).toHaveLength(
-      1,
-    );
-    expect(screen.queryByRole('combobox', { name: /item status/i })).toBeNull();
     expect(screen.getByText('Item status')).toBeInTheDocument();
-    expect(screen.getAllByText('On wishlist')).toHaveLength(2);
-    expect(screen.getByText('Visible to friends')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /remove from wishlist/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'This moves the item to Past items. You can restore it anytime.',
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('renders past state with restore action and no dropdown', async () => {
-    render(
-      <WishlistItemEditor
-        wishlistItem={{ ...baseItem, status: 'ARCHIVED' }}
-        canEdit
-        initialMode="view"
-        trigger={<button type="button">Open</button>}
-      />,
-    );
-
-    await userEvent.click(screen.getByText('Open'));
-
-    expect(screen.queryByRole('combobox', { name: /item status/i })).toBeNull();
-    expect(screen.getAllByRole('button', { name: /edit item/i })).toHaveLength(
-      1,
-    );
-    expect(screen.getByText('Item status')).toBeInTheDocument();
-    expect(screen.getAllByText('Past item')).toHaveLength(2);
-    expect(screen.getByText('Not shown on your wishlist')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /restore to wishlist/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Restoring will add this item back to your wishlist.'),
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: /already got it/i }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -181,14 +210,21 @@ describe('WishlistItemEditor — Phase 2: list link behaviour', () => {
 
     await user.click(screen.getByText('Open'));
 
-    expect(screen.getByRole('textbox', { name: /description/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('textbox', { name: /description/i }),
+    ).toBeInTheDocument();
   });
 
   it('shows "Note for friends" label in list-link mode', async () => {
     const user = userEvent.setup();
     render(
       <WishlistItemEditor
-        wishlistItem={{ ...baseItem, type: 'wishlist', status: 'ACTIVE', url: 'https://www.amazon.com/hz/wishlist/ls/abc' }}
+        wishlistItem={{
+          ...baseItem,
+          type: 'wishlist',
+          status: 'ACTIVE',
+          url: 'https://www.amazon.com/hz/wishlist/ls/abc',
+        }}
         canEdit
         initialMode="edit"
         trigger={<button type="button">Open</button>}
@@ -197,7 +233,9 @@ describe('WishlistItemEditor — Phase 2: list link behaviour', () => {
 
     await user.click(screen.getByText('Open'));
 
-    expect(screen.getByRole('textbox', { name: /note for friends/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('textbox', { name: /note for friends/i }),
+    ).toBeInTheDocument();
   });
 
   it('shows the list-link suggestion when a wishlist URL is entered', async () => {
@@ -239,7 +277,9 @@ describe('WishlistItemEditor — Phase 2: list link behaviour', () => {
     await user.clear(urlInput);
     await user.type(urlInput, 'https://www.amazon.com/hz/wishlist/ls/ABC123');
 
-    await user.click(screen.getByRole('button', { name: /dismiss suggestion/i }));
+    await user.click(
+      screen.getByRole('button', { name: /dismiss suggestion/i }),
+    );
 
     expect(
       screen.queryByText(/looks like an external wishlist/i),
@@ -264,14 +304,20 @@ describe('WishlistItemEditor — Phase 2: list link behaviour', () => {
     await user.type(urlInput, 'https://www.amazon.com/hz/wishlist/ls/ABC123');
 
     // Click the "List link" button inside the suggestion banner (not the segment control)
-    const suggestionBanner = screen.getByText(/looks like an external wishlist/i).closest('div');
-    await user.click(within(suggestionBanner!).getByRole('button', { name: /list link/i }));
+    const suggestionBanner = screen
+      .getByText(/looks like an external wishlist/i)
+      .closest('div');
+    await user.click(
+      within(suggestionBanner!).getByRole('button', { name: /list link/i }),
+    );
 
     // After accepting, the suggestion should disappear and label should flip
     expect(
       screen.queryByText(/looks like an external wishlist/i),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /note for friends/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('textbox', { name: /note for friends/i }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -355,7 +401,10 @@ describe('WishlistItemEditor image reset', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('img', { name: /my item/i })).toHaveAttribute('src', 'blob:preview');
+      expect(screen.getByRole('img', { name: /my item/i })).toHaveAttribute(
+        'src',
+        'blob:preview',
+      );
     });
 
     await user.click(
@@ -421,7 +470,10 @@ describe('WishlistItemEditor image reset', () => {
     });
 
     await waitFor(() => {
-      expect(document.querySelector('img')).toHaveAttribute('src', 'blob:preview');
+      expect(document.querySelector('img')).toHaveAttribute(
+        'src',
+        'blob:preview',
+      );
     });
 
     await user.click(
@@ -436,4 +488,3 @@ describe('WishlistItemEditor image reset', () => {
     ).toBeInTheDocument();
   });
 });
-
