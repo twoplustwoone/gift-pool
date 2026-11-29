@@ -81,131 +81,82 @@ function invoke({
   );
 }
 
-test('archiving an item releases a solo claim', async () => {
+const change = (cookie: string, wishlistItemId: string, change: string) =>
+  invoke({
+    cookie,
+    form: { intent: 'change-wishlist-item', wishlistItemId, change },
+  });
+
+const itemStatus = async (id: string) =>
+  (
+    await prisma.wishlistItem.findUniqueOrThrow({
+      where: { id },
+      select: { status: true },
+    })
+  ).status;
+
+test('each owner choice moves the item, and undo puts it back where it was', async () => {
+  const { user: owner, cookie } = await createUserWithSession();
+  const item = await createWishlistItem({ ownerId: owner.id });
+
+  for (const [choice, status] of [
+    ['RECEIVED', 'ARCHIVED'],
+    ['UNDO', 'ACTIVE'],
+    ['NOT_WANTED', 'REMOVED'],
+    ['UNDO', 'ACTIVE'],
+  ] as const) {
+    const response = await change(cookie, item.id, choice);
+    expect(getRouteResultStatus(response)).toBe(200);
+    await expect(getRouteResultData(response)).resolves.toMatchObject({
+      ok: true,
+      status,
+    });
+    expect(await itemStatus(item.id)).toBe(status);
+  }
+});
+
+test('answers the same for a claimed item and leaves the claim to the sweep', async () => {
   const { user: owner, cookie } = await createUserWithSession();
   const { user: claimant } = await createUserWithSession();
-  const item = await createWishlistItem({ ownerId: owner.id });
+  const claimed = await createWishlistItem({ ownerId: owner.id });
+  const unclaimed = await createWishlistItem({ ownerId: owner.id });
   await prisma.wishlistClaim.create({
-    data: { wishlistItemId: item.id, claimedByUserId: claimant.id },
+    data: { wishlistItemId: claimed.id, claimedByUserId: claimant.id },
   });
 
-  const response = await invoke({
-    cookie,
-    form: {
-      intent: 'update-wishlist-item-status',
-      wishlistItemId: item.id,
-      status: 'ARCHIVED',
-    },
-  });
+  const answers = await Promise.all(
+    [claimed, unclaimed].map(async (item) => {
+      const response = await change(cookie, item.id, 'NOT_WANTED');
+      return {
+        status: getRouteResultStatus(response),
+        body: await getRouteResultData(response),
+      };
+    }),
+  );
 
-  expect(getRouteResultStatus(response)).toBe(200);
-  await expect(getRouteResultData(response)).resolves.toMatchObject({
-    ok: true,
-    status: 'ARCHIVED',
-  });
+  expect(answers[0]).toEqual(answers[1]);
   await expect(
-    prisma.wishlistClaim.findUnique({ where: { wishlistItemId: item.id } }),
-  ).resolves.toBeNull();
+    prisma.wishlistClaim.findUnique({ where: { wishlistItemId: claimed.id } }),
+  ).resolves.toMatchObject({ claimedByUserId: claimant.id });
 });
 
-test('archiving a solo-claimed item a decided pool wants hands the pool the claim', async () => {
-  // Regression: archiving used to bare-delete the solo claim without
-  // settling it, so a pool that had already decided on the item was left
-  // with no claim at all — the exact opposite of "the pool inherits."
-  const { user: owner, cookie } = await createUserWithSession();
-  const { user: claimant } = await createUserWithSession();
-  const { user: organizer } = await createUserWithSession();
+test('refuses someone else’s item the same way as a missing one', async () => {
+  const { user: owner } = await createUserWithSession();
+  const { cookie: strangerCookie } = await createUserWithSession();
   const item = await createWishlistItem({ ownerId: owner.id });
-  await prisma.wishlistClaim.create({
-    data: { wishlistItemId: item.id, claimedByUserId: claimant.id },
-  });
-  const pool = await prisma.pool.create({
-    data: { title: 'Pool', organizerId: organizer.id, recipientUserId: owner.id },
-  });
-  const idea = await prisma.giftIdea.create({
-    data: {
-      poolId: pool.id,
-      proposedById: organizer.id,
-      name: 'Espresso machine',
-      wishlistItemId: item.id,
-    },
-  });
-  await prisma.pool.update({
-    where: { id: pool.id },
-    data: { status: 'DECIDED', chosenIdeaId: idea.id, decidedAt: new Date() },
-  });
 
-  const response = await invoke({
-    cookie,
-    form: {
-      intent: 'update-wishlist-item-status',
-      wishlistItemId: item.id,
-      status: 'ARCHIVED',
-    },
-  });
+  const response = await change(strangerCookie, item.id, 'NOT_WANTED');
 
-  expect(getRouteResultStatus(response)).toBe(200);
-  const claim = await prisma.wishlistClaim.findUniqueOrThrow({
-    where: { wishlistItemId: item.id },
-  });
-  expect(claim.poolId).toBe(pool.id);
-  expect(claim.claimedByUserId).toBeNull();
+  expect(getRouteResultStatus(response)).toBe(404);
+  expect(await itemStatus(item.id)).toBe('ACTIVE');
 });
 
-test('a pool-held claim survives an archive/restore cycle', async () => {
+test('rejects an unknown change', async () => {
   const { user: owner, cookie } = await createUserWithSession();
-  const { user: organizer } = await createUserWithSession();
   const item = await createWishlistItem({ ownerId: owner.id });
-  const pool = await prisma.pool.create({
-    data: { title: 'Pool', organizerId: organizer.id, recipientUserId: owner.id },
-  });
-  const idea = await prisma.giftIdea.create({
-    data: {
-      poolId: pool.id,
-      proposedById: organizer.id,
-      name: 'Espresso machine',
-      wishlistItemId: item.id,
-    },
-  });
-  await prisma.pool.update({
-    where: { id: pool.id },
-    data: { status: 'DECIDED', chosenIdeaId: idea.id, decidedAt: new Date() },
-  });
-  await prisma.wishlistClaim.create({
-    data: { wishlistItemId: item.id, poolId: pool.id },
-  });
 
-  // Archive.
-  const archiveResponse = await invoke({
-    cookie,
-    form: {
-      intent: 'update-wishlist-item-status',
-      wishlistItemId: item.id,
-      status: 'ARCHIVED',
-    },
-  });
-  expect(getRouteResultStatus(archiveResponse)).toBe(200);
+  const response = await change(cookie, item.id, 'ARCHIVED');
 
-  const claimAfterArchive = await prisma.wishlistClaim.findUniqueOrThrow({
-    where: { wishlistItemId: item.id },
-  });
-  expect(claimAfterArchive.poolId).toBe(pool.id);
-  expect(claimAfterArchive.claimedByUserId).toBeNull();
-
-  // Restore.
-  const restoreResponse = await invoke({
-    cookie,
-    form: {
-      intent: 'update-wishlist-item-status',
-      wishlistItemId: item.id,
-      status: 'ACTIVE',
-    },
-  });
-  expect(getRouteResultStatus(restoreResponse)).toBe(200);
-
-  const claimAfterRestore = await prisma.wishlistClaim.findUniqueOrThrow({
-    where: { wishlistItemId: item.id },
-  });
-  expect(claimAfterRestore.poolId).toBe(pool.id);
-  expect(claimAfterRestore.claimedByUserId).toBeNull();
+  expect(getRouteResultStatus(response)).toBe(400);
+  expect(await itemStatus(item.id)).toBe('ACTIVE');
 });
