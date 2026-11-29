@@ -152,6 +152,30 @@ describe('PastWishlistItems', () => {
     ).toBeInTheDocument();
   });
 
+  it('never promises to keep items the owner took off as unwanted', () => {
+    const App = createRoutesStub([
+      {
+        path: '/',
+        Component: () => (
+          <PastWishlistItems
+            items={[]}
+            isOwner={true}
+            categories={[]}
+            showEducation={false}
+            onDismissEducation={() => {}}
+            onViewPast={() => {}}
+            onItemChange={() => {}}
+          />
+        ),
+      },
+    ]);
+    const { container } = render(<App />);
+    expect(container).toHaveTextContent(
+      'Things already received are kept here',
+    );
+    expect(container.textContent).not.toMatch(/remov/i);
+  });
+
   it('shows callout when showEducation is true', () => {
     const App = createRoutesStub([
       {

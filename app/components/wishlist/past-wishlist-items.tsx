@@ -75,7 +75,7 @@ export const PastWishlistItems = ({
           <div className="flex flex-col">
             <Heading>Past items</Heading>
             <Text size="sm" className="text-muted-foreground">
-              Items you received or removed stay here
+              Things already received are kept here
             </Text>
           </div>
         </div>
@@ -95,8 +95,8 @@ export const PastWishlistItems = ({
           <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border bg-muted/30 p-6 text-center">
             <Text weight="bold">Your past wishlist items live here</Text>
             <Text className="text-muted-foreground">
-              Items you've received or removed stay here for reference and
-              inspiration.
+              When something on the wishlist has already been received, it moves
+              here for reference and inspiration.
             </Text>
           </div>
         ) : (
