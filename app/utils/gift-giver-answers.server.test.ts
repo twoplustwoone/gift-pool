@@ -7,6 +7,7 @@ import {
   type NotificationIntent,
 } from './notification-catalog.ts';
 import { dispatchNotification } from './notification-dispatcher.server.ts';
+import { chooseIdea } from './pool.server.ts';
 import {
   ITEM_TRANSITION_GRACE_MS,
   finalizeItemTransition,
@@ -151,6 +152,25 @@ describe('answerGiverQuestion', () => {
     expect(
       await prisma.pool.findUniqueOrThrow({ where: { id: pool.id } }),
     ).toMatchObject({ receiptConfirmed: 'YES' });
+  });
+
+  it('forgets the answer when the pool chooses a different gift', async () => {
+    const { organizer, pool, notification } = await poolQuestion();
+    await answerGiverQuestion(organizer.id, notification.id, 'YES');
+    const other = await prisma.giftIdea.create({
+      data: { poolId: pool.id, proposedById: organizer.id, name: 'Kettle' },
+    });
+
+    queueLogEvent.mockReturnValue({ eventId: 'event-1' });
+    await chooseIdea(pool.id, other.id, organizer.id);
+
+    expect(
+      await prisma.pool.findUniqueOrThrow({ where: { id: pool.id } }),
+    ).toMatchObject({
+      chosenIdeaId: other.id,
+      receiptConfirmed: null,
+      receiptConfirmedAt: null,
+    });
   });
 
   it('ignores a contributor who is not the organizer', async () => {

@@ -635,6 +635,9 @@ export async function chooseIdea(
 				chosenIdeaId: ideaId,
 				finalPriceCents: resolvedPrice,
 				decidedAt: new Date(),
+				// "Was it from your pool?" was about the previous gift.
+				receiptConfirmed: null,
+				receiptConfirmedAt: null,
 			},
 		})
 		if (decision.count === 0) return null
