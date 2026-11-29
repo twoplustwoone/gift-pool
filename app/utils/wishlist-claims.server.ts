@@ -20,6 +20,7 @@ import {
   type ClaimHolder,
   type ClaimSurface,
 } from './wishlist-claim-disclosure.ts';
+import { visibleWishlistItemWhere } from './wishlist.ts';
 
 export const POOL_INTENT_STATUSES = [
   POOL_STATUS.DECIDED,
@@ -50,7 +51,10 @@ type Tx = Prisma.TransactionClient;
 // `cancelPool`, and claim-release calls all funnel through this module and
 // can pile up on the same LiteFS primary. Raised in step with `timeout` for
 // the same replication-latency reason, not picked independently.
-export const CLAIM_TRANSACTION_OPTIONS = { timeout: 10_000, maxWait: 5_000 } as const;
+export const CLAIM_TRANSACTION_OPTIONS = {
+  timeout: 10_000,
+  maxWait: 5_000,
+} as const;
 
 type IntentCandidate = { id: string; decidedAt: Date | null; createdAt: Date };
 
@@ -62,7 +66,8 @@ type IntentCandidate = { id: string; decidedAt: Date | null; createdAt: Date };
 // one), so sort in JS instead: a real `decidedAt` always beats a null one,
 // and null-dated pools fall back to `createdAt` among themselves.
 function waitedLonger(a: IntentCandidate, b: IntentCandidate): boolean {
-  if (a.decidedAt && b.decidedAt) return a.decidedAt.getTime() <= b.decidedAt.getTime();
+  if (a.decidedAt && b.decidedAt)
+    return a.decidedAt.getTime() <= b.decidedAt.getTime();
   if (a.decidedAt && !b.decidedAt) return true;
   if (!a.decidedAt && b.decidedAt) return false;
   return a.createdAt.getTime() <= b.createdAt.getTime();
@@ -82,10 +87,20 @@ type ClaimSettlement = { poolId: string; claimId: string };
  * the item reads as unclaimed, letting a third party take an item a pool is
  * actively buying: exactly the bug this feature exists to close.
  */
-async function settleItem(tx: Tx, wishlistItemId: string): Promise<ClaimSettlement | null> {
+async function settleItem(
+  tx: Tx,
+  wishlistItemId: string,
+): Promise<ClaimSettlement | null> {
   const [existing, item] = await Promise.all([
-    tx.wishlistClaim.findUnique({ where: { wishlistItemId }, select: { id: true } }),
-    tx.wishlistItem.findUnique({ where: { id: wishlistItemId }, select: { repeatable: true } }),
+    tx.wishlistClaim.findUnique({
+      where: { wishlistItemId },
+      select: { id: true },
+    }),
+    // includes-removed-wishlist-items: a pool that chose the item still inherits it.
+    tx.wishlistItem.findUnique({
+      where: { id: wishlistItemId },
+      select: { repeatable: true },
+    }),
   ]);
   if (existing || item?.repeatable) return null;
 
@@ -133,31 +148,37 @@ export async function claimForUser(
   try {
     // Reading the flag and creating the claim in one transaction stops a
     // concurrent repeatable flip from leaving a claim on the item.
-    return await prisma.$transaction(async (tx): Promise<{ ok: true } | ClaimForUserFailure> => {
-      const [item, existing] = await Promise.all([
-        tx.wishlistItem.findUnique({
-          where: { id: wishlistItemId },
-          select: { repeatable: true },
-        }),
-        tx.wishlistClaim.findUnique({
-          where: { wishlistItemId },
-          select: { claimedByUserId: true, poolId: true },
-        }),
-      ]);
-      if (item?.repeatable) return { ok: false, reason: 'not-claimable' };
+    return await prisma.$transaction(
+      async (tx): Promise<{ ok: true } | ClaimForUserFailure> => {
+        const [item, existing] = await Promise.all([
+          tx.wishlistItem.findUnique({
+            where: { id: wishlistItemId, ...visibleWishlistItemWhere },
+            select: { repeatable: true },
+          }),
+          tx.wishlistClaim.findUnique({
+            where: { wishlistItemId },
+            select: { claimedByUserId: true, poolId: true },
+          }),
+        ]);
+        if (!item || item.repeatable)
+          return { ok: false, reason: 'not-claimable' };
 
-      if (existing) {
-        if (existing.claimedByUserId === userId) return { ok: true };
-        return {
-          ok: false,
-          reason: existing.poolId ? 'held-by-pool' : 'held-by-user',
-          claim: { claimedByUserId: existing.claimedByUserId },
-        };
-      }
+        if (existing) {
+          if (existing.claimedByUserId === userId) return { ok: true };
+          return {
+            ok: false,
+            reason: existing.poolId ? 'held-by-pool' : 'held-by-user',
+            claim: { claimedByUserId: existing.claimedByUserId },
+          };
+        }
 
-      await tx.wishlistClaim.create({ data: { wishlistItemId, claimedByUserId: userId } });
-      return { ok: true };
-    }, CLAIM_TRANSACTION_OPTIONS);
+        await tx.wishlistClaim.create({
+          data: { wishlistItemId, claimedByUserId: userId },
+        });
+        return { ok: true };
+      },
+      CLAIM_TRANSACTION_OPTIONS,
+    );
   } catch (error) {
     // Two callers can both pass the existence check above and race to
     // `create`; the loser hits the DB's unique constraint on
@@ -165,7 +186,10 @@ export async function claimForUser(
     // letting P2002 escape as an unhandled exception. Re-read rather than
     // assume the winner: it could be a user (a genuine duplicate claim
     // attempt) or a pool that settled onto the item in the same instant.
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    ) {
       const winner = await prisma.wishlistClaim.findUnique({
         where: { wishlistItemId },
         select: { claimedByUserId: true, poolId: true },
@@ -262,9 +286,7 @@ export async function releaseUserClaim(
  * commit as one transaction, or a waiting pool can lose the race for the item
  * it just watched become free.
  */
-export async function releaseSoloClaimForItem(
-  wishlistItemId: string,
-): Promise<{
+export async function releaseSoloClaimForItem(wishlistItemId: string): Promise<{
   ok: boolean;
   transferredToPoolId: string | null;
   transferredClaimId: string | null;
@@ -309,13 +331,19 @@ export type SyncPoolClaimResult = {
  * pass their own transaction client in here instead of going through the
  * thin `syncPoolClaim` wrapper, which opens its own transaction.
  */
-export async function syncPoolClaimInTx(tx: Tx, poolId: string): Promise<SyncPoolClaimResult> {
+export async function syncPoolClaimInTx(
+  tx: Tx,
+  poolId: string,
+): Promise<SyncPoolClaimResult> {
   const pool = await tx.pool.findUnique({
     where: { id: poolId },
     select: {
       status: true,
       chosenIdea: {
-        select: { wishlistItemId: true, wishlistItem: { select: { repeatable: true } } },
+        select: {
+          wishlistItemId: true,
+          wishlistItem: { select: { repeatable: true } },
+        },
       },
     },
   });
@@ -330,7 +358,10 @@ export async function syncPoolClaimInTx(tx: Tx, poolId: string): Promise<SyncPoo
 
   // Drop any claim this pool holds that is no longer what it intends.
   const stale = await tx.wishlistClaim.findMany({
-    where: { poolId, ...(intendedItemId ? { NOT: { wishlistItemId: intendedItemId } } : {}) },
+    where: {
+      poolId,
+      ...(intendedItemId ? { NOT: { wishlistItemId: intendedItemId } } : {}),
+    },
     select: { id: true, wishlistItemId: true },
   });
   const releasedItemIds: string[] = [];
@@ -368,7 +399,9 @@ export async function syncPoolClaimInTx(tx: Tx, poolId: string): Promise<SyncPoo
       : { claimedItemId: null, conflictedItemId: intendedItemId, released };
   }
 
-  await tx.wishlistClaim.create({ data: { wishlistItemId: intendedItemId, poolId } });
+  await tx.wishlistClaim.create({
+    data: { wishlistItemId: intendedItemId, poolId },
+  });
   return { claimedItemId: intendedItemId, conflictedItemId: null, released };
 }
 
@@ -384,6 +417,7 @@ export async function reconcileClaimsForRepeatable(
   tx: Tx,
   wishlistItemId: string,
 ): Promise<ClaimSettlement | null> {
+  // includes-removed-wishlist-items: settlement runs for any item a pool holds.
   const item = await tx.wishlistItem.findUnique({
     where: { id: wishlistItemId },
     select: { repeatable: true },
@@ -396,7 +430,9 @@ export async function reconcileClaimsForRepeatable(
   return settleItem(tx, wishlistItemId);
 }
 
-export async function syncPoolClaim(poolId: string): Promise<SyncPoolClaimResult> {
+export async function syncPoolClaim(
+  poolId: string,
+): Promise<SyncPoolClaimResult> {
   return prisma.$transaction(
     (tx) => syncPoolClaimInTx(tx, poolId),
     CLAIM_TRANSACTION_OPTIONS,
@@ -578,11 +614,14 @@ export async function loadClaimStates(
       : {
           kind: 'user',
           userId: claim.claimedByUserId ?? '',
-          displayName: claim.claimedByUser?.name ?? claim.claimedByUser?.username ?? null,
+          displayName:
+            claim.claimedByUser?.name ?? claim.claimedByUser?.username ?? null,
         };
 
     const contributesToHolderPool = Boolean(
-      claim.pool && Array.isArray(claim.pool.contributors) && claim.pool.contributors.length > 0,
+      claim.pool &&
+      Array.isArray(claim.pool.contributors) &&
+      claim.pool.contributors.length > 0,
     );
 
     states.set(
@@ -602,7 +641,10 @@ export async function loadClaimStates(
           contributesToHolderPool,
           memberOfHolderGroup:
             !contributesToHolderPool &&
-            Boolean(claim.pool?.giftGroupId && memberGroupIds.has(claim.pool.giftGroupId)),
+            Boolean(
+              claim.pool?.giftGroupId &&
+              memberGroupIds.has(claim.pool.giftGroupId),
+            ),
           sharesPoolWithHolderUser: false,
         },
         surface,
@@ -667,7 +709,9 @@ export async function loadIdeaClaimConflicts(
   ]);
 
   const contributorIds = new Set(pool?.contributors.map((c) => c.userId) ?? []);
-  const claimsByItem = new Map(claims.map((claim) => [claim.wishlistItemId, claim]));
+  const claimsByItem = new Map(
+    claims.map((claim) => [claim.wishlistItemId, claim]),
+  );
 
   for (const idea of ideas) {
     if (!idea.wishlistItemId) continue;
@@ -685,7 +729,8 @@ export async function loadIdeaClaimConflicts(
       : {
           kind: 'user',
           userId: claim.claimedByUserId ?? '',
-          displayName: claim.claimedByUser?.name ?? claim.claimedByUser?.username ?? null,
+          displayName:
+            claim.claimedByUser?.name ?? claim.claimedByUser?.username ?? null,
         };
 
     conflicts.set(
@@ -702,7 +747,8 @@ export async function loadIdeaClaimConflicts(
           contributesToHolderPool: false,
           memberOfHolderGroup: false,
           sharesPoolWithHolderUser:
-            claim.claimedByUserId !== null && contributorIds.has(claim.claimedByUserId),
+            claim.claimedByUserId !== null &&
+            contributorIds.has(claim.claimedByUserId),
         },
         'badge',
       ),

@@ -5,6 +5,7 @@ import { prisma } from './db.server.ts';
 import { getRelationshipDetails, isFriendOfFriend } from './friends.server.ts';
 import { loadClaimStates } from './wishlist-claims.server.ts';
 import { cleanupWishlistClaimsForOwner } from './wishlist.server.ts';
+import { visibleWishlistItemWhere } from './wishlist.ts';
 
 type Relationship = {
   state: 'NONE' | 'PENDING_INCOMING' | 'PENDING_OUTGOING' | 'FRIENDS';
@@ -52,6 +53,7 @@ const friendWishlistOwnerSummarySelect = {
 const friendWishlistPageDetailsSelect = {
   wishlistNote: true,
   wishlistItems: {
+    where: visibleWishlistItemWhere,
     select: {
       id: true,
       title: true,
@@ -215,6 +217,7 @@ export async function loadOwnWishlistPageData({
       username: true,
       wishlistNote: true,
       wishlistItems: {
+        where: visibleWishlistItemWhere,
         select: {
           id: true,
           title: true,

@@ -20,6 +20,7 @@ import {
   processImageFromUrl,
   type WishlistItemImageSource,
 } from '#app/utils/wishlist-images.server.ts';
+import { visibleWishlistItemWhere } from '#app/utils/wishlist.ts';
 import { WishlistItemSchema } from './__wishlist-item-editor';
 
 const UpdateNoteSchema = z.object({
@@ -37,6 +38,7 @@ async function getNextSortOrderForCategory({
 }) {
   const max = await prisma.wishlistItem.aggregate({
     where: {
+      ...visibleWishlistItemWhere,
       ownerId,
       categoryId,
     },
@@ -59,6 +61,7 @@ async function redensifyCategory({
 }) {
   const items = await tx.wishlistItem.findMany({
     where: {
+      ...visibleWishlistItemWhere,
       ownerId,
       categoryId,
       ...(excludeId
@@ -116,6 +119,7 @@ function createWishlistItemValidationSchema(userId: string) {
         id: true,
       },
       where: {
+        ...visibleWishlistItemWhere,
         id: data.id,
         ownerId: userId,
       },
@@ -154,7 +158,10 @@ function createWishlistItemValidationSchema(userId: string) {
       });
     }
 
-    if (data.imageAction === 'upload' && (!data.imageFile || data.imageFile.size === 0)) {
+    if (
+      data.imageAction === 'upload' &&
+      (!data.imageFile || data.imageFile.size === 0)
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['imageFile'],
@@ -206,6 +213,7 @@ async function findExistingWishlistItem(wishlistItemId: string | undefined) {
       imageSource: true,
     },
     where: {
+      ...visibleWishlistItemWhere,
       id: wishlistItemId,
     },
   });
@@ -223,7 +231,8 @@ async function resolveImageUpdate({
   let nextImage: Buffer | null | undefined;
   let nextImageSource: WishlistItemImageSource | null | undefined;
   let imageError: string | null = null;
-  const effectiveImageAction = imageAction === 'auto-detect' ? 'none' : imageAction;
+  const effectiveImageAction =
+    imageAction === 'auto-detect' ? 'none' : imageAction;
 
   try {
     if (effectiveImageAction === 'upload' && imageFile && imageFile.size > 0) {
@@ -303,7 +312,9 @@ async function saveUpdatedWishlistItem({
   wishlistItemId,
 }: {
   dataWithImage: ReturnType<typeof buildWishlistItemDataWithImage>;
-  existingItem: NonNullable<Awaited<ReturnType<typeof findExistingWishlistItem>>>;
+  existingItem: NonNullable<
+    Awaited<ReturnType<typeof findExistingWishlistItem>>
+  >;
   nextCategoryId: string | null;
   userId: string;
   wishlistItemId: string;
@@ -442,9 +453,7 @@ export async function action({ request }: ActionFunctionArgs) {
     return handleUpdateNote(formData, userId);
   }
 
-  const intent = z
-    .enum(['save', 'save-add-another'])
-    .parse(intentRaw);
+  const intent = z.enum(['save', 'save-add-another']).parse(intentRaw);
   const clientMutationId = getClientMutationId(formData);
   const submission = await parseWishlistItemSubmission(formData, userId);
   if (submission.status !== 'success') {

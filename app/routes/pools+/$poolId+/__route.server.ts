@@ -68,6 +68,7 @@ import {
   loadClaimStates,
   loadIdeaClaimConflicts,
 } from '#app/utils/wishlist-claims.server.ts';
+import { visibleWishlistItemWhere } from '#app/utils/wishlist.ts';
 
 // ─── Loader ───────────────────────────────────────────────────────────────────
 
@@ -503,6 +504,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
         const item = allowed
           ? await prisma.wishlistItem.findFirst({
               where: {
+                ...visibleWishlistItemWhere,
                 id: v.wishlistItemId,
                 ownerId: pool.recipientUserId ?? '',
               },

@@ -6,6 +6,7 @@ import { requireUserId } from '#app/utils/auth.server.ts';
 import { prisma } from '#app/utils/db.server.ts';
 import { requireUserWithPermission } from '#app/utils/permissions.server.ts';
 import { redirectWithToast } from '#app/utils/toast.server.ts';
+import { visibleWishlistItemWhere } from '#app/utils/wishlist.ts';
 export async function action({ request }: ActionFunctionArgs) {
   const userId = await requireUserId(request);
   const formData = await request.formData();
@@ -29,6 +30,7 @@ export async function action({ request }: ActionFunctionArgs) {
       },
     },
     where: {
+      ...visibleWishlistItemWhere,
       id: wishlistItemId,
     },
   });

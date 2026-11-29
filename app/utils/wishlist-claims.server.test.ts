@@ -17,6 +17,7 @@ import {
   releaseUserClaim,
   syncPoolClaim,
 } from './wishlist-claims.server.ts';
+import { REMOVED_WISHLIST_ITEM_STATUS } from './wishlist.ts';
 
 async function fixture() {
   const [owner, friend, organizer] = await Promise.all([
@@ -94,6 +95,22 @@ describe('claimForUser', () => {
     });
     expect(claim?.claimedByUserId).toBe(friend.id);
     expect(claim?.poolId).toBeNull();
+  });
+
+  it('refuses an item the owner removed and writes no row', async () => {
+    const { friend, item } = await fixture();
+    await prisma.wishlistItem.update({
+      where: { id: item.id },
+      data: { status: REMOVED_WISHLIST_ITEM_STATUS },
+    });
+
+    await expect(claimForUser(item.id, friend.id)).resolves.toEqual({
+      ok: false,
+      reason: 'not-claimable',
+    });
+    expect(
+      await prisma.wishlistClaim.count({ where: { wishlistItemId: item.id } }),
+    ).toBe(0);
   });
 
   it('refuses when a pool holds the claim, and says so distinctly', async () => {

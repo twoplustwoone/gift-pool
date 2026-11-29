@@ -15,6 +15,7 @@ import { getUserId } from '#app/utils/auth.server.ts';
 import { prisma } from '#app/utils/db.server.ts';
 import { ACTIVE_POOL_STATUSES } from '#app/utils/pool-constants.ts';
 import { useOptionalUser } from '#app/utils/user.ts';
+import { visibleWishlistItemWhere } from '#app/utils/wishlist.ts';
 export const meta: MetaFunction = () => [
   {
     title: `GiftPool — ${HOME_COPY.hero.headline}`,
@@ -52,7 +53,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
   } else if (userId) {
     // real counts + active pools
     const [wCount, gCount, pools] = await Promise.all([
-      prisma.wishlistItem.count({ where: { ownerId: userId } }),
+      prisma.wishlistItem.count({
+        where: { ownerId: userId, ...visibleWishlistItemWhere },
+      }),
       prisma.usersInGiftGroups.count({ where: { userId } }),
       prisma.pool.findMany({
         where: {

@@ -772,7 +772,11 @@ describe('pool detail route action', () => {
     expect(getRouteResultStatus(result)).toBe(200);
     expect(wishlistItemFindFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'item-1', ownerId: 'recipient-1' },
+        where: {
+          id: 'item-1',
+          ownerId: 'recipient-1',
+          status: { not: 'REMOVED' },
+        },
       }),
     );
     expect(proposeIdea).toHaveBeenCalledWith(
