@@ -45,6 +45,11 @@ export const ANALYTIC_EVENT_NAMES = [
   'wishlist_item_received',
   'wishlist_item_not_wanted',
   'wishlist_item_restored',
+  // Answer to "Was it from you?" (`scope: SOLO`, the claimant) or "Was it from
+  // your pool?" (`scope: POOL`, the organizer). `answer` is YES | NO. Paired
+  // with wishlist_item_received: the share answered says how often a claim
+  // turned into the gift.
+  'claim_giver_confirmed',
   // Preset task-bound organizer reminders. Fires per recipient only after at
   // least one channel delivers; repeated requests remain queryable from the
   // OrganizerNudge audit rows without putting recipient lists in analytics.
@@ -248,6 +253,7 @@ export const USER_REQUIRED_EVENTS: Set<AnalyticEventName> = new Set([
   'wishlist_item_received',
   'wishlist_item_not_wanted',
   'wishlist_item_restored',
+  'claim_giver_confirmed',
   // Exchanges: every write path has an authenticated actor (the sweep-driven
   // auto-reveal logs under the organizer, with `auto: true`).
   'exchange_created',

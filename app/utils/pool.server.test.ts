@@ -657,6 +657,8 @@ describe('pool server utilities', () => {
         finalPriceCents: 8000,
         status: 'DECIDED',
         decidedAt: expect.any(Date),
+        receiptConfirmed: null,
+        receiptConfirmedAt: null,
       },
       where: {
         id: 'pool-1',

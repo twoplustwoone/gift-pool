@@ -103,6 +103,8 @@ export const en = {
     },
     claimedItemReceived: {
       message: '{{recipient}} already has {{item}}, so your claim is closed.',
+      askMessage:
+        '{{recipient}} already has {{item}}, so your claim is closed. Was it from you?',
       pushTitle: 'They already have it',
     },
     claimedItemRemoved: {
@@ -120,7 +122,17 @@ export const en = {
         '{{recipient}} already has {{item}}, one of the ideas in {{pool}}. It stays an idea until the group removes it.',
       chosenMessage:
         '{{recipient}} already has {{item}}, the gift {{pool}} chose, so someone may have given it.',
+      askMessage:
+        '{{recipient}} already has {{item}}, the gift {{pool}} chose. Was it from your pool?',
       pushTitle: 'They already have it',
+    },
+    giftGiver: {
+      soloYes: 'Yes, that was me',
+      soloNo: 'Not me',
+      poolYes: 'Yes, it was us',
+      poolNo: 'Not us',
+      answered: 'Thanks, noted.',
+      stale: "That's out of date, so nothing changed.",
     },
     poolItemRemoved: {
       ideaMessage:

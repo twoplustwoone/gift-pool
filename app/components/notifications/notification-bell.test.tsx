@@ -79,6 +79,9 @@ vi.mock('#app/utils/i18n.tsx', () => ({
           "Released — the group's got it from here. Thanks!",
         'notifications.wishlistClaimConflict.releaseStale':
           "That's out of date — your current claim on this item wasn't touched.",
+        'notifications.giftGiver.answered': 'Thanks, noted.',
+        'notifications.giftGiver.stale':
+          "That's out of date, so nothing changed.",
         'toasts.genericError': 'Something went wrong',
       })[key] ?? key,
   }),
@@ -412,6 +415,110 @@ describe('NotificationBell', () => {
     expect(toastSuccess).toHaveBeenCalledWith('Pool joined');
   });
 
+  function giftGiverQuestionListResponse() {
+    return jsonResponse({
+      hasMore: false,
+      nextCursor: null,
+      notifications: [
+        {
+          actions: [
+            { kind: 'GIFT_GIVER_YES', label: 'Yes, that was me' },
+            { kind: 'GIFT_GIVER_NO', label: 'Not me' },
+          ],
+          createdAt: '2026-03-31T12:00:00.000Z',
+          friendRequestId: null,
+          poolInvitationId: null,
+          id: 'notification-1',
+          messageKey: 'gift.giver.question',
+          messageParams: null,
+          metadata: { recordId: 'record-1', wishlistItemId: 'wish-1' },
+          status: 'UNREAD',
+          targetUrl: '/users/taylor/wishlist',
+          type: 'CLAIMED_ITEM_RECEIVED',
+        },
+      ],
+      unreadCount: 1,
+    });
+  }
+
+  it.each([
+    ['Yes, that was me', 'YES'],
+    ['Not me', 'NO'],
+  ])(
+    'answers "Was it from you?" with %s and clears the notification',
+    async (label, answer) => {
+      fetchMock
+        .mockResolvedValueOnce(giftGiverQuestionListResponse())
+        .mockResolvedValueOnce(jsonResponse({ ok: true, unreadCount: 0 }));
+
+      renderBell(1);
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Notifications' }),
+      );
+      await screen.findByText('gift.giver.question');
+      await userEvent.click(screen.getByRole('button', { name: label }));
+
+      await waitFor(() => {
+        expect(
+          screen.queryByText('gift.giver.question'),
+        ).not.toBeInTheDocument();
+      });
+      const [, init] = fetchMock.mock.calls.find(
+        ([url]) => url === '/api/notifications/notification-1/answer',
+      )!;
+      expect(init).toMatchObject({ method: 'POST' });
+      expect((init?.body as FormData).get('answer')).toBe(answer);
+      expect(toastSuccess).toHaveBeenCalledWith('Thanks, noted.');
+    },
+  );
+
+  it('clears a question that no longer applies and says nothing changed', async () => {
+    fetchMock
+      .mockResolvedValueOnce(giftGiverQuestionListResponse())
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { ok: false, reason: 'stale', unreadCount: 0 },
+          { status: 409 },
+        ),
+      );
+
+    renderBell(1);
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Notifications' }),
+    );
+    await screen.findByText('gift.giver.question');
+    await userEvent.click(screen.getByRole('button', { name: 'Not me' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('gift.giver.question')).not.toBeInTheDocument();
+    });
+    expect(toastError).toHaveBeenCalledWith(
+      "That's out of date, so nothing changed.",
+    );
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it('keeps the question when the answer fails to save', async () => {
+    fetchMock
+      .mockResolvedValueOnce(giftGiverQuestionListResponse())
+      .mockResolvedValueOnce(jsonResponse({}, { status: 500 }));
+    testConsole.error.mockImplementation(() => {});
+
+    renderBell(1);
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Notifications' }),
+    );
+    await screen.findByText('gift.giver.question');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Yes, that was me' }),
+    );
+
+    await waitFor(() => {
+      expect(toastError).toHaveBeenCalledWith('Something went wrong');
+    });
+    expect(screen.getByText('gift.giver.question')).toBeInTheDocument();
+  });
+
   function wishlistClaimConflictListResponse() {
     return jsonResponse({
       hasMore: false,
@@ -493,7 +600,11 @@ describe('NotificationBell', () => {
       .mockResolvedValueOnce(wishlistClaimConflictListResponse())
       .mockResolvedValueOnce(
         jsonResponse(
-          { ok: false, reason: 'stale', claim: { claimedByUserId: 'someone-else' } },
+          {
+            ok: false,
+            reason: 'stale',
+            claim: { claimedByUserId: 'someone-else' },
+          },
           { status: 400 },
         ),
       );
@@ -512,7 +623,9 @@ describe('NotificationBell', () => {
     });
     // Rolled back: nothing committed, so the notification (and its Release
     // action) is still there for the user to reconsider.
-    expect(await screen.findByText('wishlist.claim.conflict')).toBeInTheDocument();
+    expect(
+      await screen.findByText('wishlist.claim.conflict'),
+    ).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith(
       '/api/notifications/notification-1/delete',
       expect.anything(),
@@ -580,10 +693,10 @@ describe('NotificationBell', () => {
     });
     // Rolled back: the notification (with its Keep/Release actions) is back
     // rather than falsely reported as dismissed.
-    expect(await screen.findByText('wishlist.claim.conflict')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Keep it' }),
+      await screen.findByText('wishlist.claim.conflict'),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep it' })).toBeInTheDocument();
     expect(track).toHaveBeenCalledWith('notification_action_completed', {
       kind: 'WISHLIST_CLAIM_KEEP',
       success: false,
@@ -663,7 +776,9 @@ describe('NotificationBell', () => {
       expect(toastError).toHaveBeenCalledWith('Something went wrong');
     });
     // Rolled back: the notification — and its Release action — is back.
-    expect(await screen.findByText('wishlist.claim.conflict')).toBeInTheDocument();
+    expect(
+      await screen.findByText('wishlist.claim.conflict'),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Release it' }),
     ).toBeInTheDocument();

@@ -85,6 +85,8 @@ const POOL_INVITATION_ACCEPT_EVENT = 'POOL_INVITATION_ACCEPT';
 const POOL_INVITATION_DECLINE_EVENT = 'POOL_INVITATION_DECLINE';
 const WISHLIST_CLAIM_KEEP_EVENT = 'WISHLIST_CLAIM_KEEP';
 const WISHLIST_CLAIM_RELEASE_EVENT = 'WISHLIST_CLAIM_RELEASE';
+const GIFT_GIVER_YES_EVENT = 'GIFT_GIVER_YES';
+const GIFT_GIVER_NO_EVENT = 'GIFT_GIVER_NO';
 const WISHLIST_PURCHASE_ENDPOINT = '/wishlist/purchase';
 
 type PendingActionKey = `${string}:${string}`;
@@ -122,7 +124,8 @@ function NotificationRowActions({
             variant={
               action.kind === FRIEND_ACCEPT_EVENT ||
               action.kind === POOL_INVITATION_ACCEPT_EVENT ||
-              action.kind === WISHLIST_CLAIM_RELEASE_EVENT
+              action.kind === WISHLIST_CLAIM_RELEASE_EVENT ||
+              action.kind === GIFT_GIVER_YES_EVENT
                 ? 'default'
                 : 'secondary'
             }
@@ -690,10 +693,7 @@ export const NotificationBell = () => {
     ) => {
       const actionKey: PendingActionKey = `${notification.id}:${action.kind}`;
       if (pendingActionKeys.has(actionKey)) return;
-      const metadata = (notification.metadata ?? {}) as Record<
-        string,
-        unknown
-      >;
+      const metadata = (notification.metadata ?? {}) as Record<string, unknown>;
       const wishlistItemId = metadata.wishlistItemId as string | undefined;
       // Present on WISHLIST_CLAIM_CONFLICT notifications — binds Release to
       // the exact claim occurrence this notification was raised about, so a
@@ -825,6 +825,68 @@ export const NotificationBell = () => {
     [pendingActionKeys, setUnreadCount, t],
   );
 
+  // "Was it from you?" answers. The server reads which claim or pool the
+  // answer is about from the notification itself and deletes it, so a stale
+  // question disappears too, with its own toast.
+  const handleGiftGiverAnswer = useCallback(
+    async (
+      notification: ApiNotification,
+      action: NotificationActionPayload,
+    ) => {
+      const actionKey: PendingActionKey = `${notification.id}:${action.kind}`;
+      if (pendingActionKeys.has(actionKey)) return;
+      setPendingActionKeys((prev) => new Set(prev).add(actionKey));
+      try {
+        const body = new FormData();
+        body.set('answer', action.kind === GIFT_GIVER_YES_EVENT ? 'YES' : 'NO');
+        const response = await fetch(
+          `${NOTIFICATIONS_ENDPOINT}/${notification.id}/answer`,
+          {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+            body,
+          },
+        );
+        const payload = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          reason?: string;
+          unreadCount?: number;
+        } | null;
+        const stale = payload?.reason === 'stale';
+        if (!payload?.ok && !stale) {
+          throw new Error('Unable to record the answer');
+        }
+        setNotifications((prev) =>
+          prev.filter((item) => item.id !== notification.id),
+        );
+        if (typeof payload?.unreadCount === 'number') {
+          setUnreadCount(payload.unreadCount);
+        }
+        track('notification_action_completed', {
+          kind: action.kind,
+          success: !stale,
+        });
+        if (stale) toast.error(t('notifications.giftGiver.stale'));
+        else toast.success(t('notifications.giftGiver.answered'));
+      } catch (err) {
+        console.error(err);
+        track('notification_action_completed', {
+          kind: action.kind,
+          success: false,
+        });
+        toast.error(t('toasts.genericError'));
+      } finally {
+        setPendingActionKeys((prev) => {
+          const next = new Set(prev);
+          next.delete(actionKey);
+          return next;
+        });
+      }
+    },
+    [pendingActionKeys, setUnreadCount, t],
+  );
+
   const displayCount = unreadCount > 9 ? '9+' : unreadCount.toString();
 
   const handleDeleteNotificationClick = useCallback(
@@ -856,9 +918,21 @@ export const NotificationBell = () => {
         handleWishlistClaimAction(notification, action).catch(() => {});
         return;
       }
+      if (
+        action.kind === GIFT_GIVER_YES_EVENT ||
+        action.kind === GIFT_GIVER_NO_EVENT
+      ) {
+        handleGiftGiverAnswer(notification, action).catch(() => {});
+        return;
+      }
       handleFriendAction(notification, action).catch(() => {});
     },
-    [handleFriendAction, handlePoolInvitationAction, handleWishlistClaimAction],
+    [
+      handleFriendAction,
+      handleGiftGiverAnswer,
+      handlePoolInvitationAction,
+      handleWishlistClaimAction,
+    ],
   );
   const handleLoadMore = useCallback(() => {
     loadNotifications({

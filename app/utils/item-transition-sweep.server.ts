@@ -98,6 +98,7 @@ export async function announceFinalizedTransition(
           itemTitle: item.title,
           recipientName,
           recipientUsername: item.owner.username,
+          recordId: claimant.recordId,
         },
       });
     }
@@ -161,6 +162,7 @@ async function notifyPools(
       id: true,
       title: true,
       status: true,
+      organizerId: true,
       contributors: { select: { userId: true } },
     },
   });
@@ -194,6 +196,7 @@ async function notifyPools(
             stage: IDEA_STAGE_STATUSES.includes(pool.status)
               ? 'IDEA'
               : 'CHOSEN',
+            askManager: userId === pool.organizerId,
           },
         } as NotificationIntent<typeof copy.type>,
         policy ? { policy } : undefined,
