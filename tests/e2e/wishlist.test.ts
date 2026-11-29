@@ -86,33 +86,6 @@ const createFriendship = async (userOneId: string, userTwoId: string) => {
   await prisma.friendship.create({ data: { userAId, userBId } });
 };
 
-const ensureUserRoleCanDeleteWishlistItems = async () => {
-  const deletePermission = await prisma.permission.upsert({
-    where: {
-      action_entity_access: {
-        action: 'delete',
-        entity: 'wishlistItem',
-        access: 'own',
-      },
-    },
-    update: {},
-    create: {
-      action: 'delete',
-      entity: 'wishlistItem',
-      access: 'own',
-    },
-  });
-
-  await prisma.role.update({
-    where: { name: 'user' },
-    data: {
-      permissions: {
-        connect: { id: deletePermission.id },
-      },
-    },
-  });
-};
-
 const assertNoHorizontalOverflow = async (page: Page) => {
   const metrics = await page.evaluate(() => {
     const documentElement = document.documentElement;
@@ -293,61 +266,135 @@ test('users can create, edit, and delete categories; items follow correctly', as
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
-test('owners can delete wishlist items from row actions', async ({
+const removeFromWishlist = async (
+  page: Page,
+  itemTitle: string,
+  choice: RegExp,
+) => {
+  await openItemActions(page, itemTitle);
+  await page.getByRole('menuitem', { name: 'Remove from wishlist…' }).click();
+  const sheet = page.getByRole('dialog', {
+    name: 'Why is it coming off your wishlist?',
+  });
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText(itemTitle);
+  await sheet.getByRole('button', { name: choice }).click();
+  await expect(sheet).not.toBeVisible();
+};
+
+const itemStatusOf = (id: string) =>
+  prisma.wishlistItem
+    .findUniqueOrThrow({ where: { id }, select: { status: true } })
+    .then((item) => item.status);
+
+const createdItemId = (ownerId: string, title: string) =>
+  waitFor(
+    async () => {
+      const item = await prisma.wishlistItem.findFirst({
+        where: { ownerId, title },
+        select: { id: true },
+      });
+      if (!item) throw new Error('Wishlist item not created yet');
+      return item.id;
+    },
+    { timeout: 8000 },
+  );
+
+test('owners take an item they no longer want off their wishlist, and can undo it', async ({
   page,
   login,
 }) => {
-  await ensureUserRoleCanDeleteWishlistItems();
   const user = await login();
   await page.goto('/wishlist');
   await dismissInstallPrompt(page);
-
-  const itemTitle = `Deleteable Item ${Date.now()}`;
-
+  const itemTitle = `Unwanted Item ${Date.now()}`;
   await createWishlistItem({ page, title: itemTitle });
-  await expect(page.getByText(itemTitle)).toHaveCount(1);
+  const itemId = await createdItemId(user.id, itemTitle);
 
-  const createdItem = await waitFor(
-    async () => {
-      const item = await prisma.wishlistItem.findFirst({
-        where: { ownerId: user.id, title: itemTitle },
-        select: { id: true },
-      });
-      if (!item) {
-        throw new Error('Wishlist item not created yet');
-      }
-      return item;
-    },
-    { timeout: 8000 },
-  );
-
-  await openItemActions(page, itemTitle);
-  await page.getByRole('menuitem', { name: /^delete item$/i }).click();
-
-  const deleteDialog = page.getByRole('dialog', {
-    name: /delete wishlist item/i,
-  });
-  await expect(deleteDialog).toBeVisible();
-  await deleteDialog.getByRole('button', { name: /^delete$/i }).click();
+  await removeFromWishlist(page, itemTitle, /don't want it anymore/i);
 
   await expect(page.getByText(itemTitle)).toHaveCount(0);
+  await expect(page.getByText('Removed from your wishlist')).toBeVisible();
+  await waitFor(async () => {
+    if ((await itemStatusOf(itemId)) !== 'REMOVED') throw new Error('pending');
+    return true;
+  });
 
-  await waitFor(
-    async () => {
-      const deleted = await prisma.wishlistItem.findUnique({
-        where: { id: createdItem.id },
-        select: { id: true },
-      });
-      if (deleted) {
-        throw new Error('Wishlist item still exists');
-      }
-      return createdItem.id;
-    },
-    { timeout: 8000 },
-  );
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText(itemTitle)).toHaveCount(1);
+  await waitFor(async () => {
+    if ((await itemStatusOf(itemId)) !== 'ACTIVE') throw new Error('pending');
+    return true;
+  });
+  // Undone inside the window: nothing is left for the sweep to send.
+  await expect(
+    prisma.wishlistItemTransition.count({
+      where: { wishlistItemId: itemId, undoneAt: null },
+    }),
+  ).resolves.toBe(0);
 
+  await removeFromWishlist(page, itemTitle, /don't want it anymore/i);
+  await expect(page.getByText(itemTitle)).toHaveCount(0);
   await page.reload();
   await expect(page.getByText(itemTitle)).toHaveCount(0);
+  // An unwanted item never lands in Past items. With nothing there, the
+  // Past items control isn't shown at all.
+  await expect(
+    page.getByRole('button', { name: /^Past items$/i, exact: true }),
+  ).toHaveCount(0);
+});
+
+test('a claimed item comes off the wishlist exactly like an unclaimed one', async ({
+  page,
+  login,
+}) => {
+  const user = await login();
+  const friend = await prisma.user.create({
+    data: { ...createUser(), password: { create: createPassword() } },
+  });
+  // A claim by someone who isn't a friend is released on page view.
+  await createFriendship(user.id, friend.id);
+  await page.goto('/wishlist');
+  await dismissInstallPrompt(page);
+  const claimedTitle = `Claimed Item ${Date.now()}`;
+  const unclaimedTitle = `Unclaimed Item ${Date.now()}`;
+  await createWishlistItem({ page, title: claimedTitle });
+  await createWishlistItem({ page, title: unclaimedTitle });
+  const claimedId = await createdItemId(user.id, claimedTitle);
+  await prisma.wishlistClaim.create({
+    data: { wishlistItemId: claimedId, claimedByUserId: friend.id },
+  });
+
+  const flow = async (title: string) => {
+    const answers: Array<string> = [];
+    const onResponse = async (response: {
+      url(): string;
+      text(): Promise<string>;
+    }) => {
+      if (response.url().includes('/wishlist/status')) {
+        answers.push(await response.text());
+      }
+    };
+    page.on('response', onResponse);
+    await removeFromWishlist(page, title, /already got it/i);
+    await expect(page.getByText('Moved to Past items')).toBeVisible();
+    await expect.poll(() => answers.length).toBe(1);
+    page.off('response', onResponse);
+    // Unique per request by design; everything else must match.
+    const { clientMutationId: _, ...answer } = JSON.parse(answers[0]!) as {
+      clientMutationId: string;
+    };
+    return answer;
+  };
+
+  const claimedAnswer = await flow(claimedTitle);
+  const unclaimedAnswer = await flow(unclaimedTitle);
+
+  expect(claimedAnswer).toEqual(unclaimedAnswer);
+  // The claim stays until the undo window closes; the sweep settles it.
+  await expect(
+    prisma.wishlistClaim.findUnique({ where: { wishlistItemId: claimedId } }),
+  ).resolves.toMatchObject({ claimedByUserId: friend.id });
 });
 
 test('owners can drag reorder categories and items across categories', async ({
