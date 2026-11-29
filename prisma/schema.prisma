@@ -56,6 +56,7 @@ model User {
   friendInvitationsCreated     FriendInvitation[]            @relation("FriendInvitation_CreatedBy")
   friendInvitationsUsed        FriendInvitation[]            @relation("FriendInvitation_UsedBy")
   wishlistClaims                WishlistClaim[]
+  wishlistClaimRecords          WishlistClaimRecord[]
   wishlistPublicShare          WishlistPublicShare?
   analyticsEvents              AnalyticsEvent[]
   // Pool relations
@@ -955,8 +956,59 @@ model WishlistItem {
   category    WishlistCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   claim       WishlistClaim?
   giftIdeas   GiftIdea[]
+  transitions  WishlistItemTransition[]
+  claimRecords WishlistClaimRecord[]
 
   @@index([ownerId, categoryId, sortOrder])
+}
+
+// One row per time an owner takes an item off their wishlist or puts it back.
+// Nobody is told until the grace window passes, so an undo inside it reaches
+// no one. finalizedAt marks the moment claim effects and notifications ran.
+model WishlistItemTransition {
+  id             String                   @id @default(cuid())
+  wishlistItemId String
+  // RECEIVED | NOT_WANTED | RESTORED
+  kind           String
+  // The item's status before this transition; an undo puts it back.
+  fromStatus     String
+  // The transition this one followed. Walking back from a restore finds the
+  // removal whose claim it should hand back.
+  previousId     String?
+  createdAt      DateTime                 @default(now())
+  undoneAt       DateTime?
+  finalizedAt    DateTime?
+  wishlistItem   WishlistItem             @relation(fields: [wishlistItemId], references: [id], onDelete: Cascade)
+  previous       WishlistItemTransition?  @relation("TransitionChain", fields: [previousId], references: [id], onDelete: SetNull)
+  next           WishlistItemTransition[] @relation("TransitionChain")
+  claimRecords   WishlistClaimRecord[]
+
+  @@index([finalizedAt, undoneAt, createdAt])
+  @@index([wishlistItemId, createdAt])
+}
+
+// A solo claim that ended because the owner received or removed the item.
+// Pool-held claims are never moved here: wishlist actions don't change pools.
+model WishlistClaimRecord {
+  id               String                 @id @default(cuid())
+  wishlistItemId   String
+  claimedByUserId  String
+  claimedAt        DateTime
+  endedAt          DateTime               @default(now())
+  // RECEIVED | WITHDRAWN
+  endedBy          String
+  transitionId     String
+  // The claimant's answer to "Was it from you?": YES | NO (null = unanswered).
+  giverConfirmed   String?
+  giverConfirmedAt DateTime?
+  // Carried over from WishlistClaim.outcomeFeedback.
+  outcomeFeedback  String?
+  wishlistItem     WishlistItem           @relation(fields: [wishlistItemId], references: [id], onDelete: Cascade)
+  claimedByUser    User                   @relation(fields: [claimedByUserId], references: [id], onDelete: Cascade)
+  transition       WishlistItemTransition @relation(fields: [transitionId], references: [id], onDelete: Cascade)
+
+  @@index([wishlistItemId, endedAt])
+  @@index([claimedByUserId])
 }
 
 model WishlistClaim {
