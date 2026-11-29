@@ -409,6 +409,11 @@ model Pool {
   // and solo pool-of-one alike.
   outcomeFeedback String?
 
+  // The manager's answer to "Was it from your pool?" after the recipient said
+  // they already have the chosen gift: YES | NO (null = unanswered).
+  receiptConfirmed   String?
+  receiptConfirmedAt DateTime?
+
   // Invite code — for standalone pools or supplemental invites within a group
   inviteCode      String?  @unique
 
