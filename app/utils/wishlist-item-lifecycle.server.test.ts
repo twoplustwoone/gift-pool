@@ -190,6 +190,41 @@ describe('owner actions', () => {
   });
 });
 
+describe('undo, as a move back to where the item was', () => {
+  it('returns a Past item the owner said they no longer want to Past items, silently', async () => {
+    const { owner, friend, item } = await fixture();
+    await soloClaim(item.id, friend.id);
+    const received = await markItemReceived(owner.id, item.id);
+    await finalized(received.ok ? received.transitionId : null);
+    const removal = await markItemNotWanted(owner.id, item.id);
+
+    await expect(markItemReceived(owner.id, item.id)).resolves.toEqual({
+      ok: true,
+      status: 'ARCHIVED',
+      transitionId: null,
+    });
+    expect(
+      removal.ok &&
+        (await finalizeItemTransition(removal.transitionId!, afterGrace())),
+    ).toBeNull();
+  });
+
+  it('brings back a put-back that a quick "Already got it" cancelled', async () => {
+    const { owner, friend, item } = await fixture();
+    await soloClaim(item.id, friend.id);
+    const received = await markItemReceived(owner.id, item.id);
+    await finalized(received.ok ? received.transitionId : null);
+    await restoreItem(owner.id, item.id);
+    await markItemReceived(owner.id, item.id);
+
+    const undo = await restoreItem(owner.id, item.id);
+
+    expect(undo).toMatchObject({ ok: true, status: 'ACTIVE' });
+    const done = await finalized(undo.ok ? undo.transitionId : null);
+    expect(done?.reinstatedClaim?.claimedByUserId).toBe(friend.id);
+  });
+});
+
 describe('finalizeItemTransition', () => {
   it('does nothing before the window closes, and nothing the second time', async () => {
     const { owner, item } = await fixture();

@@ -7,7 +7,10 @@ import { Heading } from '#app/components/ui/heading.tsx';
 import { WishlistItemEditor } from '#app/routes/wishlist+/__wishlist-item-editor';
 import { formatRelativeTime, useTranslation } from '#app/utils/i18n.tsx';
 import { cn, getWishlistItemImgSrc } from '#app/utils/misc.tsx';
-import { type WishlistItemStatusValue } from '#app/utils/wishlist.ts';
+import {
+  type OwnerItemChange,
+  type WishlistItemStatusValue,
+} from '#app/utils/wishlist.ts';
 
 import { Text } from '../ui-kit';
 import { WishlistItemThumbnail, WishlistItemUrlChip } from './wishlist-item';
@@ -24,10 +27,10 @@ export const PastEducationCallout = ({
 }) => (
   <div className="flex flex-col gap-3 rounded-lg border border-dashed border-border bg-muted/50 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
     <div className="flex flex-col gap-1">
-      <Text weight="bold">Item moved to Past items</Text>
+      <Text weight="bold">Saved to Past items</Text>
       <Text className="text-muted-foreground">
-        When you remove something from your wishlist, it's saved here so you can
-        remember what you wanted — and others can get inspiration.
+        Things you've received are kept here, so you can remember what you got.
+        Friends can look here for ideas too.
       </Text>
     </div>
     <div className="flex flex-col gap-2 sm:flex-row">
@@ -35,7 +38,7 @@ export const PastEducationCallout = ({
         View past items
       </Button>
       <Button variant="ghost" onClick={onDismissEducation}>
-        Got it
+        Dismiss
       </Button>
     </div>
   </div>
@@ -48,7 +51,7 @@ export const PastWishlistItems = ({
   showEducation,
   onDismissEducation,
   onViewPast,
-  onStatusChange,
+  onItemChange,
 }: {
   items: WishlistItem[];
   isOwner: boolean;
@@ -56,10 +59,7 @@ export const PastWishlistItems = ({
   showEducation: boolean;
   onDismissEducation: () => void;
   onViewPast: () => void;
-  onStatusChange: (
-    itemId: string,
-    status: WishlistItemStatusValue,
-  ) => boolean | void;
+  onItemChange: (itemId: string, change: OwnerItemChange) => void;
 }) => {
   const sortedItems = [...items].sort(
     (a, b) => b.updatedAt.getTime() - a.updatedAt.getTime(),
@@ -75,7 +75,7 @@ export const PastWishlistItems = ({
           <div className="flex flex-col">
             <Heading>Past items</Heading>
             <Text size="sm" className="text-muted-foreground">
-              Items you received or removed stay here
+              Things already received are kept here
             </Text>
           </div>
         </div>
@@ -95,8 +95,8 @@ export const PastWishlistItems = ({
           <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border bg-muted/30 p-6 text-center">
             <Text weight="bold">Your past wishlist items live here</Text>
             <Text className="text-muted-foreground">
-              Items you've received or removed stay here for reference and
-              inspiration.
+              When something on the wishlist has already been received, it moves
+              here for reference and inspiration.
             </Text>
           </div>
         ) : (
@@ -107,7 +107,7 @@ export const PastWishlistItems = ({
                 item={item}
                 isOwner={isOwner}
                 categories={categories}
-                onStatusChange={onStatusChange}
+                onItemChange={onItemChange}
               />
             ))}
           </div>
@@ -121,15 +121,12 @@ export const PastWishlistItemCard = ({
   item,
   isOwner,
   categories,
-  onStatusChange,
+  onItemChange,
 }: {
   item: WishlistItem;
   isOwner: boolean;
   categories: Category[];
-  onStatusChange: (
-    itemId: string,
-    status: WishlistItemStatusValue,
-  ) => boolean | void;
+  onItemChange: (itemId: string, change: OwnerItemChange) => void;
 }) => {
   const { locale } = useTranslation();
   // Past items don't need the owner-only image error/retry controls; if the
@@ -162,7 +159,7 @@ export const PastWishlistItemCard = ({
       categories={categories}
       canEdit={isOwner}
       initialMode="view"
-      onStatusChange={onStatusChange}
+      onItemChange={onItemChange}
       trigger={
         // Past items share the active-row primitive but are visually
         // de-emphasized so they never get confused with live wishlist items

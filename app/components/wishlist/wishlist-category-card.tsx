@@ -1,8 +1,9 @@
+import { type DraggableAttributes, useDroppable } from '@dnd-kit/core';
 import {
-  type DraggableAttributes,
-  useDroppable,
-} from '@dnd-kit/core';
-import { SortableContext, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
+  SortableContext,
+  rectSortingStrategy,
+  useSortable,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { type ReactNode } from 'react';
 import {
@@ -15,14 +16,18 @@ import {
 
 import { Button } from '#app/components/ui/button';
 import { cn } from '#app/utils/misc.tsx';
-import  { type WishlistItemStatusValue } from '#app/utils/wishlist.ts';
+import { type OwnerItemChange } from '#app/utils/wishlist.ts';
 
 import { Heading } from '../ui/heading';
 import { Icon } from '../ui/icon';
 import { Flex, Text } from '../ui-kit';
-import  { type WishlistCategory } from './wishlist-category-state';
+import { type WishlistCategory } from './wishlist-category-state';
 import { WishlistItem as WishlistItemComponent } from './wishlist-item';
-import  { type WishlistItem, toCategoryDropId, toItemDragId  } from './wishlist-item-state';
+import {
+  type WishlistItem,
+  toCategoryDropId,
+  toItemDragId,
+} from './wishlist-item-state';
 import {
   WishlistRowActionsItem,
   WishlistRowActionsMenu,
@@ -50,8 +55,9 @@ export const DragHandle = ({
     ref={setActivatorNodeRef}
     aria-label={label}
     disabled={disabled}
-    className={`inline-flex h-10 w-10 touch-none items-center justify-center rounded-lg border border-transparent text-muted-foreground transition hover:bg-muted/70 hover:text-foreground active:scale-[0.98] ${active ? 'border-pool/40 bg-pool/10 text-pool' : ''
-      } disabled:cursor-not-allowed disabled:opacity-40`}
+    className={`inline-flex h-10 w-10 touch-none items-center justify-center rounded-lg border border-transparent text-muted-foreground transition hover:bg-muted/70 hover:text-foreground active:scale-[0.98] ${
+      active ? 'border-pool/40 bg-pool/10 text-pool' : ''
+    } disabled:cursor-not-allowed disabled:opacity-40`}
     onClick={(event) => event.stopPropagation()}
     onPointerDown={(event) => event.stopPropagation()}
     {...attributes}
@@ -129,12 +135,13 @@ const HeaderDropTarget = ({
     <div
       ref={setNodeRef}
       data-drop-target={isActiveTarget ? 'true' : 'false'}
-      className={`relative rounded-xl transition ${isActiveTarget
+      className={`relative rounded-xl transition ${
+        isActiveTarget
           ? 'bg-pool/10 ring-2 ring-pool/40'
           : dragState === 'dragging-item'
             ? 'bg-background/70'
             : ''
-        }`}
+      }`}
     >
       {children}
       {isActiveTarget && dragState === 'dragging-item' ? (
@@ -217,7 +224,7 @@ export type CategoryCardProps = {
   onOpenQuickAdd: (categoryId: string | null) => void;
   onMoveItemByOffset: (itemId: string, delta: -1 | 1) => void;
   onMoveItemToCategory: (itemId: string, categoryId: string | null) => void;
-  onStatusChange: (itemId: string, status: WishlistItemStatusValue) => void;
+  onItemChange: (itemId: string, change: OwnerItemChange) => void;
 };
 type CategoryItemsGridProps = Readonly<
   Pick<
@@ -226,7 +233,7 @@ type CategoryItemsGridProps = Readonly<
     | 'isOwner'
     | 'isPublicView'
     | 'itemsForCategory'
-    | 'onStatusChange'
+    | 'onItemChange'
     | 'optimisticCategories'
   >
 >;
@@ -258,7 +265,7 @@ type WishlistCategoryBodyProps = Readonly<
     | 'moveTargets'
     | 'onMoveItemByOffset'
     | 'onMoveItemToCategory'
-    | 'onStatusChange'
+    | 'onItemChange'
     | 'optimisticCategories'
   >
 >;
@@ -285,7 +292,7 @@ export function CategoryItemsGrid({
   isOwner,
   isPublicView,
   itemsForCategory,
-  onStatusChange,
+  onItemChange,
   optimisticCategories,
 }: CategoryItemsGridProps) {
   // Single-column list of full-width rows. Previously this was a
@@ -305,7 +312,7 @@ export function CategoryItemsGrid({
           disableClaims={isPublicView || item.type === 'wishlist'}
           isReorderMode={false}
           dragState={dragState}
-          onStatusChange={onStatusChange}
+          onItemChange={onItemChange}
         />
       ))}
     </div>
@@ -330,7 +337,10 @@ function MoveToCategoryMenu({
           key={target.id ?? 'default'}
           onSelect={() => onSelect(target.id)}
         >
-          <LuFolderInput className="h-4 w-4 text-muted-foreground" aria-hidden />
+          <LuFolderInput
+            className="h-4 w-4 text-muted-foreground"
+            aria-hidden
+          />
           {target.name}
         </WishlistRowActionsItem>
       ))}
@@ -360,7 +370,11 @@ function ReorderItemRow({
   onMoveItemToCategory,
 }: ReorderItemRowProps) {
   return (
-    <SortableShell key={item.id} id={toItemDragId(item.id)} disabled={!canReorder}>
+    <SortableShell
+      key={item.id}
+      id={toItemDragId(item.id)}
+      disabled={!canReorder}
+    >
       {({ attributes, listeners, setActivatorNodeRef, isDragging }) => (
         <div
           data-testid="wishlist-item-row"
@@ -453,7 +467,7 @@ function WishlistCategoryBody({
   moveTargets,
   onMoveItemByOffset,
   onMoveItemToCategory,
-  onStatusChange,
+  onItemChange,
   optimisticCategories,
 }: WishlistCategoryBodyProps) {
   // Reorder mode always shows items regardless of the collapsed flag.
@@ -490,7 +504,7 @@ function WishlistCategoryBody({
               isOwner={isOwner}
               isPublicView={isPublicView}
               itemsForCategory={itemsForCategory}
-              onStatusChange={onStatusChange}
+              onItemChange={onItemChange}
               optimisticCategories={optimisticCategories}
             />
           )}
@@ -500,10 +514,7 @@ function WishlistCategoryBody({
   );
 }
 
-function CategoryTitle({
-  category,
-  count,
-}: CategoryTitleProps) {
+function CategoryTitle({ category, count }: CategoryTitleProps) {
   return (
     <Heading>
       <Flex align="center" gap={2}>
@@ -594,16 +605,17 @@ export const WishlistCategoryCard = ({
   onOpenQuickAdd,
   onMoveItemByOffset,
   onMoveItemToCategory,
-  onStatusChange,
+  onItemChange,
 }: CategoryCardProps) => {
   const categoryKey = category.id ?? 'default';
 
   return (
     <section
-      className={`${dragState === 'dragging-item' && !isCategoryDropHighlighted
+      className={`${
+        dragState === 'dragging-item' && !isCategoryDropHighlighted
           ? 'opacity-85'
           : ''
-        }`}
+      }`}
       data-testid="wishlist-category-row"
       data-drag-state={dragState}
       data-drop-target={isCategoryDropHighlighted ? 'true' : 'false'}
@@ -638,7 +650,7 @@ export const WishlistCategoryCard = ({
         moveTargets={moveTargets}
         onMoveItemByOffset={onMoveItemByOffset}
         onMoveItemToCategory={onMoveItemToCategory}
-        onStatusChange={onStatusChange}
+        onItemChange={onItemChange}
         optimisticCategories={optimisticCategories}
       />
     </section>

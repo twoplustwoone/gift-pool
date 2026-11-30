@@ -7,16 +7,14 @@ import {
   LuGift,
   LuImage,
   LuLayoutList,
+  LuListMinus,
   LuLock,
   LuPencil,
-  LuTrash,
 } from 'react-icons/lu';
 import { useFetcher } from 'react-router';
 import { toast } from 'sonner';
-import { z } from 'zod';
 import { Button } from '#app/components/ui/button.tsx';
 import { Card } from '#app/components/ui/card.tsx';
-import { DropdownMenuItem } from '#app/components/ui/dropdown-menu.tsx';
 import {
   MobileBottomSheet,
   MobileBottomSheetContent,
@@ -26,23 +24,13 @@ import {
   MobileBottomSheetTrigger,
 } from '#app/components/ui/mobile-bottom-sheet.tsx';
 import {
-  ResponsiveDialog as Dialog,
-  ResponsiveDialogContent as DialogContent,
-  ResponsiveDialogDescription as DialogDescription,
-  ResponsiveDialogFooter as DialogFooter,
-  ResponsiveDialogHeader as DialogHeader,
-  ResponsiveDialogTitle as DialogTitle,
-} from '#app/components/ui/responsive-dialog';
-import {
   WishlistItemEditor,
   type WishlistItemEditorHandle,
 } from '#app/routes/wishlist+/__wishlist-item-editor';
-import { track } from '#app/utils/analytics.client.ts';
 import { createClientMutationId } from '#app/utils/client-mutation-id.ts';
-import { cn, getWishlistItemImgSrc, useIsPending } from '#app/utils/misc.tsx';
+import { cn, getWishlistItemImgSrc } from '#app/utils/misc.tsx';
 import { formatCents } from '#app/utils/pool-contributions.ts';
-import { useOptionalRequestInfo } from '#app/utils/request-info.ts';
-import { useOptionalUser, userHasPermission } from '#app/utils/user.ts';
+import { useOptionalUser } from '#app/utils/user.ts';
 import {
   HIDDEN_CLAIM_DISCLOSURE,
   UNATTRIBUTED_CLAIM_DISCLOSURE,
@@ -51,11 +39,13 @@ import {
 import { type WishlistItemImageSource } from '#app/utils/wishlist-images.server.ts';
 import {
   isWishlistItemActive,
+  type OwnerItemChange,
   type WishlistItemStatusValue,
 } from '#app/utils/wishlist.ts';
 import { Text } from '../ui-kit';
 import { ClaimDescriptor } from './claim-descriptor.tsx';
 import { type usePressFeedback } from './hooks/use-press-feedback.ts';
+import { RemoveItemDialog } from './removal-choices.tsx';
 import { RepeatableBadge } from './repeatable-badge.tsx';
 import { WishlistStatusBadge, getWishlistStatusMeta } from './status';
 import {
@@ -80,11 +70,6 @@ export function toPurchaseBySentinel(
   if (!claim) return null;
   return claim.claimedByUserId ?? POOL_HELD_SENTINEL;
 }
-
-export const DeleteFormSchema = z.object({
-  intent: z.literal('delete-wishlist-item'),
-  wishlistItemId: z.string(),
-});
 
 export type WishlistItemOwnerLayout = 'default' | 'reorder';
 type WishlistItemDragState = 'idle' | 'dragging-item' | 'dragging-category';
@@ -129,10 +114,7 @@ type WishlistItemProps = Readonly<{
   disableClaims?: boolean;
   isReorderMode?: boolean;
   dragState?: WishlistItemDragState;
-  onStatusChange?: (
-    itemId: string,
-    status: WishlistItemStatusValue,
-  ) => boolean | void;
+  onItemChange?: (itemId: string, change: OwnerItemChange) => void;
 }>;
 type WishlistArchivedTriggerProps = Readonly<{
   normalizedStatus: WishlistItemStatusValue;
@@ -1058,14 +1040,9 @@ export const WishlistItem = ({
   disableClaims = false,
   isReorderMode = false,
   dragState = 'idle',
-  onStatusChange,
+  onItemChange,
 }: WishlistItemProps) => {
   const user = useOptionalUser();
-  const isOwnerByUser = user?.id === wishlistItem.ownerId;
-  const canDelete = userHasPermission(
-    user,
-    isOwnerByUser ? `delete:wishlistItem:own` : `delete:wishlistItem:any`,
-  );
   const normalizedStatus =
     (wishlistItem.status as WishlistItemStatusValue | undefined) ?? 'ACTIVE';
   const isActiveStatus = isWishlistItemActive(normalizedStatus);
@@ -1086,7 +1063,7 @@ export const WishlistItem = ({
       wishlistItem,
     });
   const [isClaimInfoOpen, setIsClaimInfoOpen] = React.useState(false);
-  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [removeOpen, setRemoveOpen] = React.useState(false);
   const typeChangeFetcher = useFetcher();
 
   const handleTypeChange = React.useCallback(
@@ -1196,7 +1173,7 @@ export const WishlistItem = ({
           canEdit={isOwner}
           categories={categories}
           initialMode="view"
-          onStatusChange={onStatusChange}
+          onItemChange={onItemChange}
           showDefaultTrigger={false}
         />
       </>
@@ -1251,7 +1228,7 @@ export const WishlistItem = ({
           initialMode="view"
           categories={categories}
           viewExtras={viewPurchaseExtras}
-          onStatusChange={onStatusChange}
+          onItemChange={onItemChange}
           showDefaultTrigger={false}
         />
       </>
@@ -1283,24 +1260,11 @@ export const WishlistItem = ({
         <LuLayoutList className="h-4 w-4 text-muted-foreground" aria-hidden />
         {isListLink ? 'Mark as gift idea' : 'Mark as list link'}
       </WishlistRowActionsItem>
-      {onStatusChange ? (
-        <WishlistRowActionsItem
-          onSelect={() => {
-            onStatusChange(wishlistItem.id, 'ARCHIVED');
-          }}
-        >
-          <LuArchive className="h-4 w-4 text-muted-foreground" aria-hidden />
-          Move to past items
+      {onItemChange ? (
+        <WishlistRowActionsItem onSelect={() => setRemoveOpen(true)}>
+          <LuListMinus className="h-4 w-4 text-muted-foreground" aria-hidden />
+          Remove from wishlist…
         </WishlistRowActionsItem>
-      ) : null}
-      {canDelete ? (
-        <DropdownMenuItem
-          className="gap-2 rounded-md px-2 py-2 text-sm text-destructive focus:text-destructive"
-          onSelect={() => setDeleteOpen(true)}
-        >
-          <LuTrash className="h-4 w-4" aria-hidden />
-          Delete item
-        </DropdownMenuItem>
       ) : null}
     </WishlistRowActionsMenu>
   ) : null;
@@ -1314,7 +1278,7 @@ export const WishlistItem = ({
         wishlistItem={toEditorWishlistItem(wishlistItem, normalizedStatus)}
         canEdit={true}
         categories={categories}
-        onStatusChange={onStatusChange}
+        onItemChange={onItemChange}
         showDefaultTrigger={false}
       />
       <WishlistOwnerRow
@@ -1327,97 +1291,14 @@ export const WishlistItem = ({
         onOpen={() => editorRef.current?.openEdit()}
         wishlistItem={wishlistItem}
       />
-      {canDelete ? (
-        <DeleteWishlistItem
-          id={wishlistItem.id}
-          open={deleteOpen}
-          onOpenChange={setDeleteOpen}
+      {onItemChange ? (
+        <RemoveItemDialog
+          itemTitle={wishlistItem.title}
+          open={removeOpen}
+          onOpenChange={setRemoveOpen}
+          onChoose={(change) => onItemChange(wishlistItem.id, change)}
         />
       ) : null}
     </>
-  );
-};
-
-export const DeleteWishlistItem = ({
-  id,
-  open,
-  onOpenChange,
-}: {
-  id: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) => {
-  const isPending = useIsPending();
-  const fetcher = useFetcher<{
-    success: boolean;
-    analyticsEventId?: string | null;
-    requestId?: string;
-  }>();
-  const requestInfo = useOptionalRequestInfo();
-  const trackedArchiveIdRef = React.useRef<string | null>(null);
-  const fallbackRequestId = requestInfo?.requestId ?? null;
-  const attachClientMutationId = (event: React.FormEvent<HTMLFormElement>) => {
-    const formElement = event.currentTarget;
-    const mutationId = createClientMutationId();
-    const existingInput = formElement.elements.namedItem(
-      'clientMutationId',
-    ) as HTMLInputElement | null;
-    if (existingInput) {
-      existingInput.value = mutationId;
-      return;
-    }
-
-    const hiddenInput = document.createElement('input');
-    hiddenInput.type = 'hidden';
-    hiddenInput.name = 'clientMutationId';
-    hiddenInput.value = mutationId;
-    formElement.append(hiddenInput);
-  };
-
-  React.useEffect(() => {
-    const eventId = fetcher.data?.analyticsEventId ?? null;
-    if (!eventId) return;
-    if (!fetcher.data?.success) return;
-    if (trackedArchiveIdRef.current === eventId) return;
-    trackedArchiveIdRef.current = eventId;
-    track('wishlist_item_archived', undefined, {
-      eventId,
-      requestId: fetcher.data.requestId ?? fallbackRequestId,
-    });
-  }, [fallbackRequestId, fetcher.data]);
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader>
-          <DialogTitle>Delete wishlist item</DialogTitle>
-          <DialogDescription>
-            Are you sure you want to delete this item? This action cannot be
-            undone.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <fetcher.Form
-            method="DELETE"
-            action={`/wishlist/${id}`}
-            className="flex w-full gap-4"
-            onSubmit={attachClientMutationId}
-          >
-            <input type="hidden" name="wishlistItemId" value={id} />
-            <input type="hidden" name="clientMutationId" value="" />
-            <Button
-              type="submit"
-              name="intent"
-              value="delete-wishlist-item"
-              variant="destructive"
-              disabled={isPending}
-              className="flex-1"
-            >
-              Delete
-            </Button>
-          </fetcher.Form>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 };

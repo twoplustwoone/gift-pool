@@ -84,7 +84,7 @@ const baseProps: CategoryCardProps = {
   onOpenQuickAdd: vi.fn(),
   onMoveItemByOffset: vi.fn(),
   onMoveItemToCategory: vi.fn(),
-  onStatusChange: vi.fn(),
+  onItemChange: vi.fn(),
 };
 
 describe('WishlistCategoryCard', () => {

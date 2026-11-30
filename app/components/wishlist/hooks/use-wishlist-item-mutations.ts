@@ -63,7 +63,8 @@ function collectPendingUpsert({
   const categoryId =
     normalizeNullableFormValue(getFormString(formData, 'categoryId')) ?? null;
   const imageAction =
-    normalizeNullableFormValue(getFormString(formData, 'imageAction')) ?? 'none';
+    normalizeNullableFormValue(getFormString(formData, 'imageAction')) ??
+    'none';
   const { hasImage, imageSource } = getImageState({
     existingItem,
     imageAction,
@@ -91,32 +92,6 @@ function collectPendingUpsert({
   ];
 }
 
-function collectPendingDelete({
-  actionPath,
-  clientMutationId,
-  formData,
-}: {
-  actionPath: string;
-  clientMutationId: string;
-  formData: FormData;
-}): PendingItemMutation[] {
-  const intent = getFormString(formData, 'intent');
-  if (intent !== 'delete-wishlist-item') return [];
-
-  const itemId =
-    normalizeNullableFormValue(getFormString(formData, 'wishlistItemId')) ??
-    actionPath.replace('/wishlist/', '');
-  if (!itemId) return [];
-
-  return [
-    {
-      type: 'delete',
-      clientMutationId,
-      itemId,
-    },
-  ];
-}
-
 function collectPendingMutations({
   fallbackMutationId,
   formAction,
@@ -138,14 +113,6 @@ function collectPendingMutations({
       clientMutationId,
       formData,
       items,
-    });
-  }
-
-  if (actionPath?.startsWith('/wishlist/')) {
-    return collectPendingDelete({
-      actionPath,
-      clientMutationId,
-      formData,
     });
   }
 

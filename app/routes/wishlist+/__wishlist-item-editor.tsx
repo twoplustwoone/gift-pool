@@ -15,7 +15,6 @@ import React, {
   useState,
 } from 'react';
 import {
-  LuArchive,
   LuExternalLink,
   LuGift,
   LuImage,
@@ -26,7 +25,7 @@ import {
   LuUpload,
   LuX,
 } from 'react-icons/lu';
-import { Form, useActionData, useFetcher } from 'react-router';
+import { Form, useActionData } from 'react-router';
 import { z } from 'zod';
 import { Field, TextareaField } from '#app/components/forms.tsx';
 import { useToast } from '#app/components/toaster.tsx';
@@ -57,6 +56,7 @@ import { StatusButton } from '#app/components/ui/status-button.tsx';
 import { Switch } from '#app/components/ui/switch.tsx';
 import { Flex, Text } from '#app/components/ui-kit';
 import { useIsDesktop } from '#app/components/wishlist/hooks/use-is-desktop.ts';
+import { RemovalChoices } from '#app/components/wishlist/removal-choices.tsx';
 import { RepeatableBadge } from '#app/components/wishlist/repeatable-badge.tsx';
 import { track } from '#app/utils/analytics.client.ts';
 import { createClientMutationId } from '#app/utils/client-mutation-id.ts';
@@ -66,7 +66,10 @@ import { useOptionalRequestInfo } from '#app/utils/request-info.ts';
 import { type Toast } from '#app/utils/toast.server.ts';
 import { type WishlistItemImageSource } from '#app/utils/wishlist-images.server.ts';
 import { type UrlMetadata } from '#app/utils/wishlist-metadata.server.ts';
-import { type WishlistItemStatusValue } from '#app/utils/wishlist.ts';
+import {
+  type OwnerItemChange,
+  type WishlistItemStatusValue,
+} from '#app/utils/wishlist.ts';
 import { type action } from './__wishlist-item-editor.server';
 
 // What `/api/wishlist/unfurl` puts in its `result` field.
@@ -331,10 +334,7 @@ type EditorProps = {
   viewExtras?: React.ReactNode;
   showDefaultTrigger?: boolean;
   hideFloatingTrigger?: boolean;
-  onStatusChange?: (
-    itemId: string,
-    status: WishlistItemStatusValue,
-  ) => boolean | void;
+  onItemChange?: (itemId: string, change: OwnerItemChange) => void;
 };
 
 type WishlistItemEditorActionData =
@@ -386,12 +386,8 @@ type EditorModeController = {
 };
 type EditorStatusController = {
   currentStatus: WishlistItemStatusValue;
-  handleStatusChange: (status: WishlistItemStatusValue) => void;
-  statusError: string | null;
-  statusPending: boolean;
-  toggleLabel: string;
-  toggleStatus: WishlistItemStatusValue;
-  ToggleIcon: typeof LuArchive | typeof LuListChecks;
+  // Null when the editor isn't inside the owner's list, which owns changes.
+  handleItemChange: ((change: OwnerItemChange) => void) | null;
 };
 type EditorImageController = {
   applyUrlPreview: (rawValue: string) => void;
@@ -550,76 +546,19 @@ function useWishlistItemEditorMode(
 }
 
 function useWishlistItemStatusController({
-  onStatusChange,
+  onItemChange,
   wishlistItem,
-}: Pick<
-  EditorProps,
-  'onStatusChange' | 'wishlistItem'
->): EditorStatusController {
-  const [currentStatus, setCurrentStatus] = useState<WishlistItemStatusValue>(
-    wishlistItem?.status ?? 'ACTIVE',
-  );
-  const statusFetcher = useFetcher<{
-    ok?: boolean;
-    status?: WishlistItemStatusValue;
-    error?: string;
-    toast?: Toast;
-  }>();
-  const statusPending = statusFetcher.state !== 'idle';
-  const statusError =
-    statusFetcher.state === 'idle'
-      ? (((statusFetcher.data as any)?.error as string | undefined) ?? null)
-      : null;
-  const toggleStatus = currentStatus === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE';
-  const toggleLabel =
-    currentStatus === 'ACTIVE' ? 'Remove from wishlist' : 'Restore to wishlist';
-  const ToggleIcon = currentStatus === 'ACTIVE' ? LuArchive : LuListChecks;
-  useToast((statusFetcher.data as any)?.toast);
-
-  useEffect(() => {
-    setCurrentStatus(wishlistItem?.status ?? 'ACTIVE');
-  }, [wishlistItem?.id, wishlistItem?.status]);
-
-  useEffect(() => {
-    if (statusFetcher.state !== 'idle') return;
-    if ((statusFetcher.data as any)?.ok) {
-      const nextStatus =
-        ((statusFetcher.data as any)?.status as WishlistItemStatusValue) ??
-        currentStatus;
-      setCurrentStatus(nextStatus);
-    }
-  }, [currentStatus, statusFetcher.data, statusFetcher.state]);
-
-  const handleStatusChange = useCallback(
-    (status: WishlistItemStatusValue) => {
-      if (!wishlistItem?.id) return;
-      setCurrentStatus(status);
-      const shouldSubmit = onStatusChange?.(wishlistItem.id, status) !== false;
-      const formData = new FormData();
-      formData.set('intent', 'update-wishlist-item-status');
-      formData.set('wishlistItemId', wishlistItem.id);
-      formData.set('status', status);
-      formData.set('clientMutationId', createClientMutationId());
-      if (shouldSubmit) {
-        Promise.resolve(
-          statusFetcher.submit(formData, {
-            method: 'post',
-            action: '/wishlist/status',
-          }),
-        ).catch(() => {});
-      }
+}: Pick<EditorProps, 'onItemChange' | 'wishlistItem'>): EditorStatusController {
+  const itemId = wishlistItem?.id;
+  const handleItemChange = useCallback(
+    (change: OwnerItemChange) => {
+      if (itemId) onItemChange?.(itemId, change);
     },
-    [onStatusChange, statusFetcher, wishlistItem],
+    [itemId, onItemChange],
   );
-
   return {
-    currentStatus,
-    handleStatusChange,
-    statusError,
-    statusPending,
-    toggleLabel,
-    toggleStatus,
-    ToggleIcon,
+    currentStatus: wishlistItem?.status ?? 'ACTIVE',
+    handleItemChange: onItemChange && itemId ? handleItemChange : null,
   };
 }
 
@@ -1257,84 +1196,64 @@ function EditorTrigger({
 function EditorStatusSection({
   canEdit,
   currentStatus,
-  handleStatusChange,
+  handleItemChange,
   isDesktop,
-  statusError,
-  statusPending,
-  toggleLabel,
-  toggleStatus,
-  ToggleIcon,
   wishlistItem,
 }: Readonly<{
   canEdit: boolean;
   currentStatus: WishlistItemStatusValue;
-  handleStatusChange: (status: WishlistItemStatusValue) => void;
+  handleItemChange: EditorStatusController['handleItemChange'];
   isDesktop: boolean;
-  statusError: string | null;
-  statusPending: boolean;
-  toggleLabel: string;
-  toggleStatus: WishlistItemStatusValue;
-  ToggleIcon: typeof LuArchive | typeof LuListChecks;
   wishlistItem?: EditorProps['wishlistItem'];
 }>) {
-  if (!wishlistItem?.id) {
-    return statusError ? (
-      <Text size="xs" className="mb-2 text-destructive">
-        {statusError}
-      </Text>
-    ) : null;
-  }
+  if (!wishlistItem?.id) return null;
+  const isActive = currentStatus === 'ACTIVE';
 
   return (
-    <>
-      <div className="mb-4 flex flex-col gap-3 rounded-lg border border-dashed border-border bg-muted/40 px-3 py-3">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground">
-            {currentStatus === 'ACTIVE' ? 'On wishlist' : 'Past item'}
-          </span>
-          <div className="flex flex-col">
-            <Text size="xs" className="text-muted-foreground">
-              Item status
-            </Text>
-            <Text size="sm" weight="medium">
-              {currentStatus === 'ACTIVE' ? 'On wishlist' : 'Past item'}
-            </Text>
-            <Text size="xs" className="text-muted-foreground">
-              {currentStatus === 'ACTIVE'
-                ? 'Visible to friends'
-                : 'Not shown on your wishlist'}
-            </Text>
-          </div>
+    <div className="mb-4 flex flex-col gap-3 rounded-lg border border-dashed border-border bg-muted/40 px-3 py-3">
+      <div className="flex items-center gap-3">
+        <span className="inline-flex items-center rounded-full bg-muted px-3 py-1 text-xs font-semibold text-foreground">
+          {isActive ? 'On wishlist' : 'Past item'}
+        </span>
+        <div className="flex flex-col">
+          <Text size="xs" className="text-muted-foreground">
+            Item status
+          </Text>
+          <Text size="sm" weight="medium">
+            {isActive ? 'On wishlist' : 'Past item'}
+          </Text>
+          <Text size="xs" className="text-muted-foreground">
+            {isActive ? 'Visible to friends' : 'Not shown on your wishlist'}
+          </Text>
         </div>
+      </div>
 
-        {canEdit ? (
+      {canEdit && handleItemChange ? (
+        isActive ? (
+          <div className="flex flex-col gap-2">
+            <Text size="sm" weight="medium">
+              Why is it coming off your wishlist?
+            </Text>
+            <RemovalChoices onChoose={handleItemChange} />
+          </div>
+        ) : (
           <div className="flex flex-col gap-2">
             <Button
               type="button"
               size={isDesktop ? 'sm' : 'default'}
-              variant={currentStatus === 'ACTIVE' ? 'secondary' : 'default'}
               className="w-full gap-2"
-              disabled={statusPending}
-              aria-label={toggleLabel}
-              onClick={() => handleStatusChange(toggleStatus)}
+              onClick={() => handleItemChange('RESTORED')}
             >
-              <ToggleIcon className="h-4 w-4" aria-hidden />
-              <span className="flex-1 text-center">{toggleLabel}</span>
+              <LuListChecks className="h-4 w-4" aria-hidden />
+              <span className="flex-1 text-center">Restore to wishlist</span>
             </Button>
             <Text size="xs" className="text-muted-foreground">
-              {currentStatus === 'ACTIVE'
-                ? 'This moves the item to Past items. You can restore it anytime.'
-                : 'Restoring will add this item back to your wishlist.'}
+              Restoring will add this item back to your wishlist.
             </Text>
           </div>
-        ) : null}
-      </div>
-      {statusError ? (
-        <Text size="xs" className="mb-2 text-destructive">
-          {statusError}
-        </Text>
+        )
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -2130,7 +2049,7 @@ export const WishlistItemEditor = React.forwardRef<
       viewExtras,
       showDefaultTrigger = true,
       hideFloatingTrigger = false,
-      onStatusChange,
+      onItemChange,
     },
     ref,
   ) => {
@@ -2142,18 +2061,12 @@ export const WishlistItemEditor = React.forwardRef<
       },
       ref,
     );
-    const {
-      currentStatus,
-      handleStatusChange,
-      statusError,
-      statusPending,
-      toggleLabel,
-      toggleStatus,
-      ToggleIcon,
-    } = useWishlistItemStatusController({
-      onStatusChange,
-      wishlistItem,
-    });
+    const { currentStatus, handleItemChange } = useWishlistItemStatusController(
+      {
+        onItemChange,
+        wishlistItem,
+      },
+    );
     const actionData = useActionData<
       typeof action
     >() as WishlistItemEditorActionData;
@@ -2344,13 +2257,8 @@ export const WishlistItemEditor = React.forwardRef<
             <EditorStatusSection
               canEdit={canEdit}
               currentStatus={currentStatus}
-              handleStatusChange={handleStatusChange}
+              handleItemChange={handleItemChange}
               isDesktop={isDesktop}
-              statusError={statusError}
-              statusPending={statusPending}
-              toggleLabel={toggleLabel}
-              toggleStatus={toggleStatus}
-              ToggleIcon={ToggleIcon}
               wishlistItem={wishlistItem}
             />
             {mode === 'view' ? (

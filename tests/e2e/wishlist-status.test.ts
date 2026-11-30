@@ -1,9 +1,5 @@
-import  { type Page } from '@playwright/test';
-import {
-  expect,
-  singleFetchActionBody,
-  test,
-} from '#tests/playwright-utils.ts';
+import { type Page } from '@playwright/test';
+import { expect, test } from '#tests/playwright-utils.ts';
 
 const dismissInstallPrompt = async (page: Page) => {
   const notNow = page.getByRole('button', { name: /not now/i });
@@ -29,7 +25,7 @@ const createWishlistItem = async ({
   await expect(editor).not.toBeVisible();
 };
 
-test('owners can archive and unarchive wishlist items', async ({
+test('owners move an item they already got to Past items and back', async ({
   page,
   login,
 }) => {
@@ -44,11 +40,13 @@ test('owners can archive and unarchive wishlist items', async ({
 
   // Open the item editor — click the row button by aria-label so we're not
   // clicking the text span (which sits under the pointer-events-none layer).
-  await page.getByRole('button', { name: 'Archivable Item', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Archivable Item', exact: true })
+    .click();
   await expect(page.getByRole('dialog')).toBeVisible();
 
-  // Archive the item
-  await page.getByRole('button', { name: /remove from wishlist/i }).click();
+  // The editor offers the same two reasons as the row menu.
+  await page.getByRole('button', { name: /already got it/i }).click();
   await expect(page.getByText(/moved to past items/i).first()).toBeVisible();
 
   // Close the editor
@@ -119,7 +117,7 @@ test('archive status is optimistic before delayed server response', async ({
         response.request().method() === 'POST',
     );
 
-    await page.getByRole('button', { name: /remove from wishlist/i }).click();
+    await page.getByRole('button', { name: /already got it/i }).click();
     await expect(itemCards).toHaveCount(0);
 
     const dialog = page.getByRole('dialog');
@@ -153,14 +151,15 @@ test('archive rollback restores item when status mutation fails', async ({
       return;
     }
 
-    const payload = new URLSearchParams(route.request().postData() ?? '');
     await new Promise((resolve) => setTimeout(resolve, 800));
-    const { body, contentType } = await singleFetchActionBody({
-      ok: false,
-      error: 'Unable to update wishlist item status.',
-      clientMutationId: payload.get('clientMutationId'),
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: false,
+        error: 'Unable to update wishlist item status.',
+      }),
     });
-    await route.fulfill({ status: 200, contentType, body });
   });
 
   try {
@@ -180,7 +179,7 @@ test('archive rollback restores item when status mutation fails', async ({
         response.request().method() === 'POST',
     );
 
-    await page.getByRole('button', { name: /remove from wishlist/i }).click();
+    await page.getByRole('button', { name: /already got it/i }).click();
     await expect(itemCards).toHaveCount(0);
 
     await statusResponsePromise;

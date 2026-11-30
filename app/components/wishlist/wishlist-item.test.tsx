@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -218,47 +218,61 @@ describe('WishlistItem', () => {
     expect(mockOpenEdit).not.toHaveBeenCalled();
   });
 
-  it('keeps the delete dialog open after selecting delete from the actions menu', async () => {
-    const user = userEvent.setup();
+  it.each([
+    ['Already got it', 'RECEIVED'],
+    ["Don't want it anymore", 'NOT_WANTED'],
+  ])(
+    'asks why from the actions menu, and "%s" reports %s',
+    async (choice, change) => {
+      const user = userEvent.setup();
+      const onItemChange = vi.fn();
 
-    render(
-      <WishlistItem
-        isOwner
-        categories={[]}
-        wishlistItem={{
-          id: 'item-1',
-          title: 'Item one',
-          note: 'A note',
-          url: null,
-          type: 'text',
-          categoryId: null,
-          ownerId: 'owner-id',
-          updatedAt: new Date(),
-          status: 'ACTIVE',
-          repeatable: false,
-        }}
-      />,
-    );
+      render(
+        <WishlistItem
+          isOwner
+          categories={[]}
+          onItemChange={onItemChange}
+          wishlistItem={{
+            id: 'item-1',
+            title: 'Item one',
+            note: 'A note',
+            url: null,
+            type: 'text',
+            categoryId: null,
+            ownerId: 'owner-id',
+            updatedAt: new Date(),
+            status: 'ACTIVE',
+            repeatable: false,
+          }}
+        />,
+      );
 
-    const actionsButton = screen.getAllByRole('button', {
-      name: /item actions for item one/i,
-    })[0];
-    if (!actionsButton) {
-      throw new Error('Expected item actions button');
-    }
+      await user.click(
+        screen.getAllByRole('button', {
+          name: /item actions for item one/i,
+        })[0]!,
+      );
+      expect(
+        screen.queryByRole('menuitem', { name: /delete/i }),
+      ).not.toBeInTheDocument();
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Remove from wishlist…' }),
+      );
+      const sheet = await screen.findByRole('dialog', {
+        name: 'Why is it coming off your wishlist?',
+      });
+      expect(sheet).toHaveTextContent('Item one');
 
-    await user.click(actionsButton);
-    await user.click(
-      await screen.findByRole('menuitem', { name: /delete item/i }),
-    );
+      await user.click(
+        screen.getByRole('button', { name: new RegExp(choice) }),
+      );
 
-    expect(
-      await screen.findByRole('dialog', { name: /delete wishlist item/i }),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole('menuitem', { name: /delete item/i }),
-    ).not.toBeInTheDocument();
-  });
+      expect(onItemChange).toHaveBeenCalledExactlyOnceWith('item-1', change);
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+    },
+  );
 
   it('disables owner row open behavior and hides actions in reorder mode', () => {
     render(
