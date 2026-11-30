@@ -274,16 +274,15 @@ const IdeaCard = ({
                 removal={ownerRemoval}
                 recipientLabel={recipientLabel}
               />
-            ) : (
-              idea.wishlistItem &&
-              (conflict ? (
-                <ClaimDescriptor disclosure={conflict} variant="badge" />
-              ) : (
-                <span className="inline-flex items-center rounded-full border border-pool/30 bg-pool/15 px-2.5 py-0.5 text-xs font-medium text-pool">
-                  From wishlist
-                </span>
-              ))
-            )}
+            ) : null}
+            {idea.wishlistItem && conflict ? (
+              <ClaimDescriptor disclosure={conflict} variant="badge" />
+            ) : null}
+            {idea.wishlistItem && !conflict && !ownerRemoval ? (
+              <span className="inline-flex items-center rounded-full border border-pool/30 bg-pool/15 px-2.5 py-0.5 text-xs font-medium text-pool">
+                From wishlist
+              </span>
+            ) : null}
             {idea.wishlistItem?.repeatable ? <RepeatableBadge /> : null}
           </div>
           {ownerRemoval ? (

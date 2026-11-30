@@ -645,6 +645,29 @@ describe('app/routes/pools+/$poolId+/index.tsx', () => {
     expect(card).not.toHaveTextContent('From wishlist');
   });
 
+  it('keeps the duplicate-purchase warning next to the label', () => {
+    loaderDataSnapshot.ideaOwnerRemovals = [['idea-1', 'RECEIVED']];
+    loaderDataSnapshot.ideaClaimConflicts = [
+      [
+        'idea-1',
+        {
+          show: true,
+          tone: 'warning',
+          text: 'Another group is getting this',
+          name: null,
+          poolLink: null,
+          canJoinPool: false,
+        },
+      ],
+    ];
+
+    renderRoute();
+
+    const card = screen.getAllByTestId('idea-card')[0]!;
+    expect(card).toHaveTextContent('Alex has it');
+    expect(card).toHaveTextContent('Another group is getting this');
+  });
+
   it('tells planners the recipient took an idea off their wishlist', () => {
     loaderDataSnapshot.ideaOwnerRemovals = [['idea-1', 'NOT_WANTED']];
 
