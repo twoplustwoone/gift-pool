@@ -16,10 +16,18 @@ import {
   HIDDEN_CLAIM_DISCLOSURE,
   type ClaimDisclosure,
 } from '#app/utils/wishlist-claim-disclosure.ts';
-import { loadClaimStates, setClaimOutcomeFeedback } from '#app/utils/wishlist-claims.server.ts';
+import {
+  answerableClaimRecordWhere,
+  loadClaimStates,
+  setClaimOutcomeFeedback,
+} from '#app/utils/wishlist-claims.server.ts';
 
 // Post-occasion detection window (spec §4): 14 days after the occasion.
 export const POST_OCCASION_WINDOW_DAYS = 14;
+// An item the owner already had counts toward an occasion when they said so
+// at most this long before it. Older ones were gifts for something else.
+const CLAIM_RECORD_LEAD_DAYS = 30;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 // The person surface is circle-private memory keyed to a viewer↔target pair.
 // This module owns the access gate, the write paths (Commit 1), and the
@@ -333,7 +341,11 @@ export async function recordWishlistClaimOutcome(input: {
   // The actual write to WishlistClaim goes through wishlist-claims.server.ts
   // — it is the only code in the app permitted to write that table. This
   // function still owns authorization framing (the 404 shape below).
-  const result = await setClaimOutcomeFeedback(wishlistItemId, userId, feedback);
+  const result = await setClaimOutcomeFeedback(
+    wishlistItemId,
+    userId,
+    feedback,
+  );
   if (!result.ok) {
     throw data({ error: 'Claim not found.' }, { status: 404 });
   }
@@ -666,11 +678,29 @@ export async function loadPostOccasion(
       },
       orderBy: { createdAt: 'desc' },
     });
-    if (claim) {
+    const record = claim
+      ? null
+      : await prisma.wishlistClaimRecord.findFirst({
+          where: answerableClaimRecordWhere(viewerId, {
+            wishlistItem: { ownerId: targetUserId },
+            endedAt: {
+              gte: new Date(
+                recent.date.getTime() - CLAIM_RECORD_LEAD_DAYS * MS_PER_DAY,
+              ),
+            },
+          }),
+          select: {
+            wishlistItemId: true,
+            wishlistItem: { select: { title: true } },
+          },
+          orderBy: { endedAt: 'desc' },
+        });
+    const answerable = claim ?? record;
+    if (answerable) {
       gift = {
         kind: 'wishlist',
-        id: claim.wishlistItemId,
-        name: claim.wishlistItem.title,
+        id: answerable.wishlistItemId,
+        name: answerable.wishlistItem.title,
       };
     }
   }

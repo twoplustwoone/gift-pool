@@ -613,7 +613,26 @@ export async function releaseSoloClaimsMatching(
 export type ClaimOutcomeFeedback = 'LOVED' | 'OKAY' | 'SKIPPED';
 
 /**
- * Records post-occasion "did it land" feedback on a *solo* claim. Callers
+ * Ended claims whose claimant can still say how the gift landed: the owner
+ * already had the item, the claimant didn't answer "Not me", and nobody has
+ * said how it went yet.
+ */
+export function answerableClaimRecordWhere(
+  userId: string,
+  where: Prisma.WishlistClaimRecordWhereInput = {},
+): Prisma.WishlistClaimRecordWhereInput {
+  return {
+    ...where,
+    claimedByUserId: userId,
+    endedBy: 'RECEIVED' satisfies SoloClaimEnding,
+    outcomeFeedback: null,
+    OR: [{ giverConfirmed: null }, { giverConfirmed: 'YES' }],
+  };
+}
+
+/**
+ * Records post-occasion "did it land" feedback on a *solo* claim, or on the
+ * claimant's ended claim once the owner already had the item. Callers
  * (currently `recordWishlistClaimOutcome` in person-surface.server.ts) still
  * own authorization framing (throwing the caller-appropriate error shape);
  * this just keeps the actual write to WishlistClaim inside the module. Does
@@ -629,12 +648,22 @@ export async function setClaimOutcomeFeedback(
     where: { wishlistItemId },
     select: { claimedByUserId: true },
   });
-  if (!claim || claim.claimedByUserId !== userId) {
-    return { ok: false };
+  if (claim?.claimedByUserId === userId) {
+    await prisma.wishlistClaim.update({
+      where: { wishlistItemId },
+      data: { outcomeFeedback: feedback },
+    });
+    return { ok: true };
   }
 
-  await prisma.wishlistClaim.update({
-    where: { wishlistItemId },
+  const record = await prisma.wishlistClaimRecord.findFirst({
+    where: answerableClaimRecordWhere(userId, { wishlistItemId }),
+    select: { id: true },
+    orderBy: { endedAt: 'desc' },
+  });
+  if (!record) return { ok: false };
+  await prisma.wishlistClaimRecord.update({
+    where: { id: record.id },
     data: { outcomeFeedback: feedback },
   });
   return { ok: true };
