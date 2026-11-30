@@ -1,6 +1,12 @@
 import { type Page } from '@playwright/test';
 import { prisma } from '#app/utils/db.server.ts';
 import { addContributor, createPool } from '#app/utils/pool.server.ts';
+import {
+  ITEM_TRANSITION_GRACE_MS,
+  finalizeItemTransition,
+  markItemNotWanted,
+  markItemReceived,
+} from '#app/utils/wishlist-item-lifecycle.server.ts';
 import { createPassword, createUser } from '#tests/db-utils.ts';
 import { expect, test, waitFor } from '#tests/playwright-utils.ts';
 
@@ -241,6 +247,75 @@ test('a pool inherits a released claim after a conflicted decision, and contribu
       .filter({ hasText: wishlistItem.title });
     await expect(thirdViewerCard.getByText('Claimed').first()).toBeVisible();
     await expect(page.getByText(pool.title)).toHaveCount(0);
+  } finally {
+    await prisma.pool.deleteMany({ where: { id: { in: createdPoolIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+  }
+});
+
+// Wishlist changes never touch the pool, so the people planning around an
+// item hear about it on the idea itself, and only once the owner's undo
+// window has passed.
+test('planners see when the recipient already has an idea or took it off their wishlist', async ({
+  page,
+  login,
+}) => {
+  const [owner, organizer] = await Promise.all([
+    createAppUser(),
+    createAppUser(),
+  ]);
+  const createdUserIds = [owner.id, organizer.id];
+  const createdPoolIds: string[] = [];
+
+  try {
+    const [received, unwanted] = await Promise.all(
+      ['Espresso Machine', 'Rain Jacket'].map((title, sortOrder) =>
+        prisma.wishlistItem.create({
+          select: { id: true, title: true },
+          data: { ownerId: owner.id, title, type: 'text', sortOrder },
+        }),
+      ),
+    );
+    const pool = await createPool({
+      title: 'Birthday Pool',
+      recipientUserId: owner.id,
+      organizerId: organizer.id,
+    });
+    createdPoolIds.push(pool.id);
+    for (const item of [received!, unwanted!]) {
+      await prisma.giftIdea.create({
+        data: {
+          poolId: pool.id,
+          proposedById: organizer.id,
+          name: item.title,
+          wishlistItemId: item.id,
+        },
+      });
+    }
+
+    const receivedTap = await markItemReceived(owner.id, received!.id);
+    const unwantedTap = await markItemNotWanted(owner.id, unwanted!.id);
+    if (!receivedTap.ok || !unwantedTap.ok) throw new Error('owner refused');
+
+    await login({ id: organizer.id });
+    await page.goto(`/pools/${pool.id}`);
+    await dismissInstallPrompt(page);
+    const cards = page.getByTestId('idea-card');
+    await expect(cards).toHaveCount(2);
+    await expect(page.getByTestId('owner-removal-badge')).toHaveCount(0);
+
+    const afterGrace = new Date(Date.now() + ITEM_TRANSITION_GRACE_MS + 1000);
+    await finalizeItemTransition(receivedTap.transitionId!, afterGrace);
+    await finalizeItemTransition(unwantedTap.transitionId!, afterGrace);
+    await page.reload();
+
+    const recipient = owner.name ?? owner.username;
+    await expect(cards.filter({ hasText: received!.title })).toContainText(
+      `${recipient} has it`,
+    );
+    await expect(cards.filter({ hasText: unwanted!.title })).toContainText(
+      `${recipient} took this off their wishlist. It stays an idea until the group removes it.`,
+    );
   } finally {
     await prisma.pool.deleteMany({ where: { id: { in: createdPoolIds } } });
     await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });

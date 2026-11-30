@@ -16,6 +16,9 @@ export const REMOVED_WISHLIST_ITEM_STATUS = 'REMOVED';
 export const ownerItemChanges = ['RECEIVED', 'NOT_WANTED', 'RESTORED'] as const;
 export type OwnerItemChange = (typeof ownerItemChanges)[number];
 
+/** Why an item came off its owner's wishlist, as the people planning around it see it. */
+export type OwnerRemoval = 'RECEIVED' | 'NOT_WANTED';
+
 // An item the owner no longer wants stays in the table while a claim or a
 // pool idea still points at it. Owner- and friend-facing reads spread this so
 // a removed item looks deleted. wishlist-item-read-guard.test.ts enforces it.

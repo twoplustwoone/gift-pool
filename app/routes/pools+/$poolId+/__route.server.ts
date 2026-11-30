@@ -68,6 +68,7 @@ import {
   loadClaimStates,
   loadIdeaClaimConflicts,
 } from '#app/utils/wishlist-claims.server.ts';
+import { loadOwnerRemovals } from '#app/utils/wishlist-item-lifecycle.server.ts';
 import { visibleWishlistItemWhere } from '#app/utils/wishlist.ts';
 
 // ─── Loader ───────────────────────────────────────────────────────────────────
@@ -118,7 +119,12 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 
   // My vote (if any). Runs alongside the idea claim-conflict lookup below —
   // neither depends on the other's result.
-  const [myVote, ideaClaimConflicts] = await Promise.all([
+  const ideaItemIds = new Map(
+    pool.ideas.flatMap((idea) =>
+      idea.wishlistItemId ? [[idea.id, idea.wishlistItemId] as const] : [],
+    ),
+  );
+  const [myVote, ideaClaimConflicts, ownerRemovals] = await Promise.all([
     prisma.ideaVote.findUnique({
       where: { poolId_voterId: { poolId, voterId: userId } },
       select: { ideaId: true },
@@ -128,8 +134,13 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     // pool. Shipped as an array of [ideaId, disclosure] pairs — loader data
     // round-trips through the client as JSON, and a Map doesn't survive that.
     loadIdeaClaimConflicts(poolId, userId),
+    loadOwnerRemovals([...new Set(ideaItemIds.values())]),
   ]);
   const ideaClaimConflictEntries = Array.from(ideaClaimConflicts.entries());
+  const ideaOwnerRemovals = [...ideaItemIds].flatMap(([ideaId, itemId]) => {
+    const removal = ownerRemovals.get(itemId);
+    return removal ? [[ideaId, removal] as const] : [];
+  });
 
   // Contribution breakdown (only meaningful when DECIDED+). Projected per
   // viewer: full rows for the purchaser, own-share-only for everyone else.
@@ -244,6 +255,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     inviteUrl,
     recipientWishlistItems,
     ideaClaimConflicts: ideaClaimConflictEntries,
+    ideaOwnerRemovals,
     organizerReminderStates,
     notificationAwareness: await getContextNotificationAwareness({
       userId,

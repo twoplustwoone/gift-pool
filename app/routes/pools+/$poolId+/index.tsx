@@ -24,6 +24,10 @@ import {
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { OrganizerReminderAction } from '#app/components/pools/organizer-reminder-action.tsx';
+import {
+  OwnerRemovalBadge,
+  OwnerRemovalBody,
+} from '#app/components/pools/owner-removal-note.tsx';
 import { Avatar } from '#app/components/ui/avatar.tsx';
 import { Badge } from '#app/components/ui/badge.tsx';
 import { Button } from '#app/components/ui/button.tsx';
@@ -56,6 +60,7 @@ import {
   type PoolStatus,
 } from '#app/utils/pool-constants.ts';
 import { type ClaimDisclosure } from '#app/utils/wishlist-claim-disclosure.ts';
+import { type OwnerRemoval } from '#app/utils/wishlist.ts';
 import { type loader as routeLoader } from './__route.server';
 
 type LoaderData = Awaited<ReturnType<typeof routeLoader>>;
@@ -166,6 +171,8 @@ const IdeaCard = ({
   canDelete,
   canChoose,
   conflict,
+  ownerRemoval,
+  recipientLabel,
 }: {
   idea: Idea;
   poolId: string;
@@ -175,6 +182,8 @@ const IdeaCard = ({
   canDelete: boolean;
   canChoose: boolean;
   conflict: ClaimDisclosure | null;
+  ownerRemoval: OwnerRemoval | null;
+  recipientLabel: string;
 }) => {
   const voteFetcher = useFetcher();
   const chooseFetcher = useFetcher({ key: CHOOSE_IDEA_FETCHER_KEY });
@@ -260,16 +269,32 @@ const IdeaCard = ({
                 <LuLink size={11} /> View link
               </a>
             )}
-            {idea.wishlistItem &&
+            {ownerRemoval ? (
+              <OwnerRemovalBadge
+                removal={ownerRemoval}
+                recipientLabel={recipientLabel}
+              />
+            ) : (
+              idea.wishlistItem &&
               (conflict ? (
                 <ClaimDescriptor disclosure={conflict} variant="badge" />
               ) : (
                 <span className="inline-flex items-center rounded-full border border-pool/30 bg-pool/15 px-2.5 py-0.5 text-xs font-medium text-pool">
                   From wishlist
                 </span>
-              ))}
+              ))
+            )}
             {idea.wishlistItem?.repeatable ? <RepeatableBadge /> : null}
           </div>
+          {ownerRemoval ? (
+            <div className="mt-2">
+              <OwnerRemovalBody
+                removal={ownerRemoval}
+                recipientLabel={recipientLabel}
+                stillAnIdea
+              />
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -576,12 +601,16 @@ const ChosenGiftBanner = ({
   canManage,
   conflict,
   buyingAdviceStale,
+  ownerRemoval,
+  recipientLabel,
 }: {
   idea: Idea;
   finalPriceCents: number | null;
   poolId: string;
   canManage: boolean;
   conflict: ClaimDisclosure | null;
+  ownerRemoval: OwnerRemoval | null;
+  recipientLabel: string;
   // True once this pool has passed the point where "check before buying" is
   // still actionable (PURCHASED or DELIVERED) — the banner stays mounted at
   // every stage (see comment below), so the instruction has to match what's
@@ -617,6 +646,21 @@ const ChosenGiftBanner = ({
             </a>
           )}
         </Stack>
+        {ownerRemoval ? (
+          <Stack gap={1}>
+            <div>
+              <OwnerRemovalBadge
+                removal={ownerRemoval}
+                recipientLabel={recipientLabel}
+              />
+            </div>
+            <OwnerRemovalBody
+              removal={ownerRemoval}
+              recipientLabel={recipientLabel}
+              stillAnIdea={false}
+            />
+          </Stack>
+        ) : null}
         {/* Conflict disclosure: stays mounted for as long as the pool has
             decided on an item it doesn't hold the claim on — unlike the
             idea-card badge, which unmounts the instant the pool leaves
@@ -1110,6 +1154,7 @@ const PoolIndex = () => {
     recipientWishlistItems,
     organizerReminderStates,
     ideaClaimConflicts,
+    ideaOwnerRemovals,
   } = useRouteLoaderData<typeof routeLoader>('routes/pools+/$poolId+/_layout')!;
 
   // Loader data round-trips through JSON, so the Map is shipped as entry
@@ -1117,6 +1162,10 @@ const PoolIndex = () => {
   const ideaConflicts = useMemo(
     () => new Map(ideaClaimConflicts),
     [ideaClaimConflicts],
+  );
+  const ownerRemovals = useMemo(
+    () => new Map(ideaOwnerRemovals),
+    [ideaOwnerRemovals],
   );
 
   const status = pool.status as PoolStatus;
@@ -1128,6 +1177,13 @@ const PoolIndex = () => {
   const isActive = isOpen || isVoting;
 
   const chosenIdea = pool.ideas.find((i) => i.id === pool.chosenIdeaId) ?? null;
+  const recipientLabel =
+    pool.recipientName ??
+    pool.recipientUser?.name ??
+    pool.recipientUser?.username ??
+    null;
+
+  const removalRecipientLabel = recipientLabel ?? 'The recipient';
   const isPurchaser = viewer?.userId === pool.purchaserId;
   const isDeliverer = viewer?.userId === pool.delivererId;
   const senderDisplayName =
@@ -1174,6 +1230,8 @@ const PoolIndex = () => {
       poolId={pool.id}
       canManage={canManage}
       conflict={ideaConflicts.get(chosenIdea.id) ?? null}
+      ownerRemoval={ownerRemovals.get(chosenIdea.id) ?? null}
+      recipientLabel={removalRecipientLabel}
       buyingAdviceStale={
         isPurchased || isDelivered || status === POOL_STATUS.CANCELLED
       }
@@ -1247,12 +1305,6 @@ const PoolIndex = () => {
       }
     />
   );
-
-  const recipientLabel =
-    pool.recipientName ??
-    pool.recipientUser?.name ??
-    pool.recipientUser?.username ??
-    null;
 
   return (
     <Stack gap={6}>
@@ -1434,6 +1486,8 @@ const PoolIndex = () => {
                     canManage && (isOpen || isVoting) && !pool.chosenIdeaId
                   }
                   conflict={ideaConflicts.get(idea.id) ?? null}
+                  ownerRemoval={ownerRemovals.get(idea.id) ?? null}
+                  recipientLabel={removalRecipientLabel}
                 />
               ))}
             </Stack>
