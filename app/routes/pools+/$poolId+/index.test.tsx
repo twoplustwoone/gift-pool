@@ -61,6 +61,7 @@ const loaderDataSnapshot = {
         allReceived: boolean;
       },
   ideaClaimConflicts: [] as Array<[string, ClaimDisclosure]>,
+  ideaOwnerRemovals: [] as Array<[string, 'RECEIVED' | 'NOT_WANTED']>,
   inviteUrl: 'https://giftpool.app/pools/join/invite-1' as string | null,
   isOrganizer: true,
   myVoteIdeaId: 'idea-1' as string | null,
@@ -242,6 +243,7 @@ describe('app/routes/pools+/$poolId+/index.tsx', () => {
     };
     loaderDataSnapshot.recipientWishlistItems = [];
     loaderDataSnapshot.ideaClaimConflicts = [];
+    loaderDataSnapshot.ideaOwnerRemovals = [];
     loaderDataSnapshot.viewer.userId = 'viewer-1';
 
     vi.stubGlobal('navigator', {
@@ -630,6 +632,70 @@ describe('app/routes/pools+/$poolId+/index.tsx', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('tells planners the recipient already has an idea, in place of the wishlist pill, and that the group decides', () => {
+    loaderDataSnapshot.ideaOwnerRemovals = [['idea-1', 'RECEIVED']];
+
+    renderRoute();
+
+    const card = screen.getAllByTestId('idea-card')[0]!;
+    expect(card).toHaveTextContent('Alex has it');
+    expect(card).toHaveTextContent(
+      'Alex already has this, so someone may have given it. It stays an idea until the group removes it.',
+    );
+    expect(card).not.toHaveTextContent('From wishlist');
+  });
+
+  it('keeps the duplicate-purchase warning next to the label', () => {
+    loaderDataSnapshot.ideaOwnerRemovals = [['idea-1', 'RECEIVED']];
+    loaderDataSnapshot.ideaClaimConflicts = [
+      [
+        'idea-1',
+        {
+          show: true,
+          tone: 'warning',
+          text: 'Another group is getting this',
+          name: null,
+          poolLink: null,
+          canJoinPool: false,
+        },
+      ],
+    ];
+
+    renderRoute();
+
+    const card = screen.getAllByTestId('idea-card')[0]!;
+    expect(card).toHaveTextContent('Alex has it');
+    expect(card).toHaveTextContent('Another group is getting this');
+  });
+
+  it('tells planners the recipient took an idea off their wishlist', () => {
+    loaderDataSnapshot.ideaOwnerRemovals = [['idea-1', 'NOT_WANTED']];
+
+    renderRoute();
+
+    const card = screen.getAllByTestId('idea-card')[0]!;
+    expect(card).toHaveTextContent('Alex removed it');
+    expect(card).toHaveTextContent(
+      'Alex took this off their wishlist. It stays an idea until the group removes it.',
+    );
+  });
+
+  it('notes on the chosen gift that the recipient already has it, without calling it an idea', () => {
+    loaderDataSnapshot.pool.status = 'DECIDED';
+    loaderDataSnapshot.pool.chosenIdeaId = 'idea-1';
+    loaderDataSnapshot.pool.purchaserId = 'buyer-1';
+    loaderDataSnapshot.ideaOwnerRemovals = [['idea-1', 'RECEIVED']];
+
+    renderRoute();
+
+    expect(screen.getByTestId('owner-removal-badge')).toHaveTextContent(
+      'Alex has it',
+    );
+    expect(screen.getByTestId('owner-removal-body')).toHaveTextContent(
+      /^Alex already has this, so someone may have given it\.$/,
+    );
+  });
+
   it('shows the conflict on the chosen gift for a decided pool that does not hold the claim — from loader data, not a toast', () => {
     // No fetcher submission happened in this render at all (fetcherState.data
     // stays undefined) — the viewer is someone who reloaded the page or never
@@ -693,13 +759,9 @@ describe('app/routes/pools+/$poolId+/index.tsx', () => {
 
     const conflict = screen.getByTestId('chosen-gift-conflict');
     expect(conflict).toHaveTextContent('Already claimed');
-    expect(conflict.textContent?.toLowerCase()).not.toContain(
-      'before buying',
-    );
+    expect(conflict.textContent?.toLowerCase()).not.toContain('before buying');
     // Still communicates the actual risk, just without the stale action.
-    expect(conflict.textContent?.toLowerCase()).toContain(
-      'duplicate purchase',
-    );
+    expect(conflict.textContent?.toLowerCase()).toContain('duplicate purchase');
   });
 
   it('shows no conflict on the chosen gift when the pool holds its own claim', () => {

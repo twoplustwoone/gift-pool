@@ -5,6 +5,7 @@ import { releaseUserClaim } from './wishlist-claims.server.ts';
 import {
   ITEM_TRANSITION_GRACE_MS,
   finalizeItemTransition,
+  loadOwnerRemovals,
   markItemNotWanted,
   markItemReceived,
   restoreItem,
@@ -446,5 +447,47 @@ describe('restoring after the window', () => {
 
     expect(done).toMatchObject({ kind: 'RESTORED', reinstatedClaim: null });
     expect(await itemStatus(item.id)).toBe('ACTIVE');
+  });
+});
+
+describe('loadOwnerRemovals', () => {
+  it('reports a removal only once its window has passed, and drops it when the item comes back', async () => {
+    const { owner, item } = await fixture();
+    const received = await markItemReceived(owner.id, item.id);
+    expect(received.ok).toBe(true);
+    if (!received.ok) return;
+
+    expect(await loadOwnerRemovals([item.id])).toEqual(new Map());
+    await finalized(received.transitionId);
+    expect(await loadOwnerRemovals([item.id])).toEqual(
+      new Map([[item.id, 'RECEIVED']]),
+    );
+
+    const restored = await restoreItem(owner.id, item.id);
+    expect(await loadOwnerRemovals([item.id])).toEqual(new Map());
+    if (restored.ok) await finalized(restored.transitionId);
+    expect(await loadOwnerRemovals([item.id])).toEqual(new Map());
+  });
+
+  it('keeps reporting a removed item that a pool idea still points at', async () => {
+    const { owner, organizer, item } = await fixture();
+    await poolWithIdea(item.id, owner.id, organizer.id, 'OPEN');
+    const removed = await markItemNotWanted(owner.id, item.id);
+    if (!removed.ok) throw new Error('removal refused');
+    expect((await finalized(removed.transitionId))?.hardDeleted).toBe(false);
+
+    expect(await loadOwnerRemovals([item.id])).toEqual(
+      new Map([[item.id, 'NOT_WANTED']]),
+    );
+  });
+
+  it('says nothing about items archived before removals were recorded', async () => {
+    const { item } = await fixture();
+    await prisma.wishlistItem.update({
+      where: { id: item.id },
+      data: { status: 'ARCHIVED' },
+    });
+
+    expect(await loadOwnerRemovals([item.id])).toEqual(new Map());
   });
 });

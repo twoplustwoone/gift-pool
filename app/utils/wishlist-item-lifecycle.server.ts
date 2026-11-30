@@ -23,6 +23,7 @@ import {
 } from './wishlist-claims.server.ts';
 import {
   REMOVED_WISHLIST_ITEM_STATUS,
+  type OwnerRemoval,
   type WishlistItemStatusValue,
 } from './wishlist.ts';
 
@@ -147,6 +148,42 @@ export function markItemNotWanted(ownerId: string, wishlistItemId: string) {
  */
 export function restoreItem(ownerId: string, wishlistItemId: string) {
   return transitionItem(ownerId, wishlistItemId, 'RESTORED');
+}
+
+/**
+ * Which of these items their owner has taken off the wishlist, and why, for
+ * the people planning a gift around them. Only a finalized removal counts:
+ * while the owner can still undo, nobody else hears about it, so nothing
+ * shows either. Legacy archived items have no transition and are left out.
+ */
+export async function loadOwnerRemovals(
+  wishlistItemIds: ReadonlyArray<string>,
+): Promise<Map<string, OwnerRemoval>> {
+  if (wishlistItemIds.length === 0) return new Map();
+  // includes-removed-wishlist-items: pools still plan around removed items
+  const items = await prisma.wishlistItem.findMany({
+    where: {
+      id: { in: [...wishlistItemIds] },
+      status: { in: ['ARCHIVED', REMOVED_WISHLIST_ITEM_STATUS] },
+    },
+    select: {
+      id: true,
+      transitions: {
+        where: { undoneAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        select: { kind: true, finalizedAt: true },
+      },
+    },
+  });
+  const removals = new Map<string, OwnerRemoval>();
+  for (const item of items) {
+    const head = item.transitions[0];
+    if (!head?.finalizedAt) continue;
+    if (head.kind !== 'RECEIVED' && head.kind !== 'NOT_WANTED') continue;
+    removals.set(item.id, head.kind);
+  }
+  return removals;
 }
 
 export type FinalizedItemTransition = {

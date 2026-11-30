@@ -47,6 +47,7 @@ const getContextNotificationAwareness = vi.fn();
 const getOrganizerNudgeAvailability = vi.fn();
 const loadClaimStates = vi.fn();
 const loadIdeaClaimConflicts = vi.fn();
+const loadOwnerRemovals = vi.fn();
 
 vi.mock('#app/utils/auth.server.ts', () => ({
   requireUserId: (...args: Array<unknown>) => requireUserId(...args),
@@ -98,6 +99,10 @@ vi.mock('#app/utils/wishlist-claims.server.ts', () => ({
   loadClaimStates: (...args: Array<unknown>) => loadClaimStates(...args),
   loadIdeaClaimConflicts: (...args: Array<unknown>) =>
     loadIdeaClaimConflicts(...args),
+}));
+
+vi.mock('#app/utils/wishlist-item-lifecycle.server.ts', () => ({
+  loadOwnerRemovals: (...args: Array<unknown>) => loadOwnerRemovals(...args),
 }));
 
 vi.mock('#app/utils/pool.server.ts', () => ({
@@ -267,6 +272,7 @@ beforeEach(() => {
   );
   loadClaimStates.mockReset().mockResolvedValue(new Map());
   loadIdeaClaimConflicts.mockReset().mockResolvedValue(new Map());
+  loadOwnerRemovals.mockReset().mockResolvedValue(new Map());
 });
 
 describe('pool detail route loader', () => {
@@ -582,6 +588,32 @@ describe('pool detail route loader', () => {
       viewer: { userId: 'viewer-1' },
     });
     expect(getContributionBreakdown).toHaveBeenCalledWith('pool-1');
+  });
+
+  it('labels each idea whose wishlist item the recipient took off their list', async () => {
+    poolFindUnique.mockResolvedValue(
+      createPool({
+        ideas: [
+          { id: 'idea-1', wishlistItemId: 'item-1' },
+          { id: 'idea-2', wishlistItemId: 'item-2' },
+          { id: 'idea-3', wishlistItemId: null },
+        ],
+      }),
+    );
+    loadOwnerRemovals.mockResolvedValue(new Map([['item-1', 'RECEIVED']]));
+
+    const result = await loader(
+      toLoaderArgs({
+        context: {} as never,
+        params: { poolId: 'pool-1' },
+        request: new Request('https://giftpool.app/pools/pool-1'),
+      }),
+    );
+
+    expect(loadOwnerRemovals).toHaveBeenCalledWith(['item-1', 'item-2']);
+    await expect(getRouteResultData(result)).resolves.toMatchObject({
+      ideaOwnerRemovals: [['idea-1', 'RECEIVED']],
+    });
   });
 
   it('returns null breakdowns for non-decided pools', async () => {
