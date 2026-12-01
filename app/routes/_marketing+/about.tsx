@@ -98,9 +98,9 @@ const AboutRoute = () => {
         </h2>
         <p className="mx-auto mt-4 max-w-xl text-center text-body-md leading-relaxed text-muted-foreground">
           As an Amazon Associate, GiftPool earns from qualifying purchases.
-          Some product links are affiliate links — they cost you nothing and
-          never change the price, but they may earn a small commission that
-          helps cover hosting.
+          GiftPool is also an Etsy affiliate. Some product links are affiliate
+          links — they cost you nothing and never change the price, but they may
+          earn a small commission that helps cover hosting.
         </p>
       </section>
 
@@ -121,10 +121,7 @@ const AboutRoute = () => {
       </section>
 
       <section className="mt-16 rounded-xl border border-border/60 bg-card px-6 py-8 text-center">
-        <LuCoffee
-          className="mx-auto h-8 w-8 text-warning"
-          aria-hidden
-        />
+        <LuCoffee className="mx-auto h-8 w-8 text-warning" aria-hidden />
         <h2 className="mt-3 text-lg font-semibold tracking-tight">
           Support the project
         </h2>
