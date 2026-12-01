@@ -87,6 +87,7 @@ model User {
   exchangeRemindersSent        ExchangeReminder[]            @relation("ExchangeReminder_Sender")
   feedback                     Feedback[]
   consents                     Consent[]
+  announcementViews            AnnouncementView[]
   // Person-surface memory relations
   giftListItemsOwned           GiftListItem[]                @relation("GiftListItem_Owner")
   giftListItemsAbout           GiftListItem[]                @relation("GiftListItem_Target")
@@ -1251,4 +1252,22 @@ model Connection {
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([providerName, providerId])
+}
+
+// One row per user per feature announcement they have been shown. The row is
+// the retirement record: an announcement never shows again once its row
+// exists, on any device. Announcements themselves live in code
+// (app/utils/announcement-registry.server.ts) and are deleted after they
+// expire, so a row may name an id the registry no longer has; that is
+// harmless and expected.
+model AnnouncementView {
+  userId         String
+  announcementId String
+  seenAt         DateTime  @default(now())
+  dismissedAt    DateTime?
+  ctaClickedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, announcementId])
 }
