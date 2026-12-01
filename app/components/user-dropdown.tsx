@@ -3,6 +3,7 @@ import {
   LuLogOut,
   LuSettings,
   LuShield,
+  LuSparkles,
   LuUser,
   LuUsers,
 } from 'react-icons/lu';
@@ -79,6 +80,14 @@ export const UserDropdown = () => {
               <Flex gap={2}>
                 <LuUsers className="h-3 w-3" />
                 <Text>{t('friends.friends')}</Text>
+              </Flex>
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link prefetch="intent" to={`/whats-new`}>
+              <Flex gap={2}>
+                <LuSparkles className="h-3 w-3" />
+                <Text>What's new</Text>
               </Flex>
             </Link>
           </DropdownMenuItem>
