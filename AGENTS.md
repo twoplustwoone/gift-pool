@@ -288,6 +288,17 @@ never create rows, including signup and the settings loader.
 - Category bulk writes are transactional and clear more-specific topic rows for that channel so the selected category value actually applies to every child topic.
 - Admin notification reporting resolves effective choices for the full user denominator; it must not count sparse rows as if they were the user population.
 
+### Feature announcements (What's new)
+
+Telling existing users about a new feature without nagging them. Two layers, both defined in code:
+
+- **Changelog** (`app/utils/changelog.ts`, client-safe): the permanent What's new list. Entries never expire.
+- **Announcements** (`app/utils/announcement-registry.server.ts`): temporary inline hints, each pointing at a changelog entry by `changelogId`, with a `placement`, `publishedAt`/`expiresAt` (`YYYY-MM-DD`, UTC midnight), and optional `audience` / `retireWhen` predicates. Routes and loaders call only `app/utils/announcements.server.ts` (`getActiveAnnouncement`, `recordAnnouncementInteraction`).
+- **Who sees one**: accounts created before `publishedAt`, while it is live, in its audience, who have not already used the feature, and who have no `AnnouncementView` row for it. One per placement at a time, newest first. Brand-new users never see announcements.
+- **Retirement is the `AnnouncementView` row**: being shown once retires it on every device; dismiss and CTA click only add timestamps. Each interaction logs `announcement_viewed` / `announcement_dismissed` / `announcement_cta_clicked` at most once.
+- **Expiry is enforced by a test**: `findAnnouncementRegistryProblems` runs against the real registry in `announcement-registry.server.test.ts` and fails once an announcement is more than 14 days past `expiresAt`, or when a window exceeds 120 days. When it fails, delete the announcement and keep its changelog entry. Orphaned `AnnouncementView` rows are harmless.
+- **Cost**: `getActiveAnnouncement` makes no queries when nothing is live for the placement and two reads otherwise (pinned by `announcements.server.queries.test.ts`). Keep predicates to one cheap indexed query, and call it from the hosting page's loader, never the root loader.
+
 ### Organizer nudges
 
 Preset, task-bound Pool Manager reminders live behind the deep module in `app/utils/organizer-nudges.server.ts`. Routes and UI call only `previewOrganizerNudge` or `sendOrganizerNudge`; audience selection, manager authorization, current-task validation, preference suppression, limits, idempotency, audit persistence, and fanout stay inside the module.
