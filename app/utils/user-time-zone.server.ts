@@ -7,14 +7,18 @@ import { prisma } from '#app/utils/db.server.ts';
 // request they make, so the root loader remembers it here.
 //
 // Fire-and-forget, like `queueLogEvent`: a page must never fail, or wait, on
-// remembering a time zone. The `not` filter means the common case matches no
-// rows and writes nothing, so this is a read on all but the rare request where
-// someone has actually moved.
+// remembering a time zone.
+//
+// The caller passes the zone it already read. Comparing here, before any
+// statement is sent, is what keeps the common case off the database: an
+// UPDATE that matches no rows still takes SQLite's single write lock, and a
+// no-op write on every page load timed out behind other writers
+// (GIFTPOOL-UI-3A).
 export function queueTimeZoneUpdate(
-  userId: string | null,
+  user: { id: string; timeZone: string | null } | null,
   timeZone: string | null | undefined,
 ): void {
-  if (!userId || !timeZone) return;
+  if (!user || !timeZone || user.timeZone === timeZone) return;
   // The hint is client-supplied. Anything Intl can't use is worse than
   // nothing, because it would send every future note to UTC silently.
   try {
@@ -23,16 +27,9 @@ export function queueTimeZoneUpdate(
     return;
   }
   void prisma.user
-    .updateMany({
-      // `not` alone would never match: SQL comparisons against NULL are not
-      // true, and every existing user's column is NULL — which is exactly the
-      // population this needs to fill.
-      where: {
-        id: userId,
-        OR: [{ timeZone: null }, { timeZone: { not: timeZone } }],
-      },
-      data: { timeZone },
-    })
+    // `updateMany`, so an account deleted since the read is a quiet no-op
+    // rather than a not-found error in Sentry.
+    .updateMany({ where: { id: user.id }, data: { timeZone } })
     .catch((error: unknown) => {
       Sentry.captureException(error);
     });

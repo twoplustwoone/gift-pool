@@ -24,7 +24,7 @@ beforeEach(async () => {
 
 describe('queueTimeZoneUpdate', () => {
   it('remembers the zone so a note can be scheduled while they are offline', async () => {
-    queueTimeZoneUpdate(userId, 'America/New_York');
+    queueTimeZoneUpdate({ id: userId, timeZone: null }, 'America/New_York');
     await settle();
     expect(
       (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).timeZone,
@@ -33,7 +33,7 @@ describe('queueTimeZoneUpdate', () => {
 
   it('ignores a zone Intl cannot use, rather than sending every note to UTC', async () => {
     // The value comes from a client hint, so it is whatever the browser said.
-    queueTimeZoneUpdate(userId, 'Mars/Base');
+    queueTimeZoneUpdate({ id: userId, timeZone: null }, 'Mars/Base');
     await settle();
     expect(
       (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).timeZone,
@@ -42,30 +42,46 @@ describe('queueTimeZoneUpdate', () => {
 
   it('does nothing for a signed-out request or a missing hint', async () => {
     queueTimeZoneUpdate(null, 'America/New_York');
-    queueTimeZoneUpdate(userId, undefined);
+    queueTimeZoneUpdate({ id: userId, timeZone: null }, undefined);
     await settle();
     expect(
       (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).timeZone,
     ).toBeNull();
   });
 
-  it('writes nothing when the zone has not changed', async () => {
+  it('follows someone who has moved', async () => {
     await prisma.user.update({
       where: { id: userId },
       data: { timeZone: 'Europe/London' },
     });
-    const before = await prisma.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { updatedAt: true },
-    });
-    queueTimeZoneUpdate(userId, 'Europe/London');
+    queueTimeZoneUpdate(
+      { id: userId, timeZone: 'Europe/London' },
+      'America/New_York',
+    );
     await settle();
-    const after = await prisma.user.findUniqueOrThrow({
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).timeZone,
+    ).toBe('America/New_York');
+  });
+
+  it('issues no UPDATE when the zone has not changed', async () => {
+    // A zero-row UPDATE still takes SQLite's single write lock, so a no-op
+    // write on every page load timed out behind other writers
+    // (GIFTPOOL-UI-3A). Only the absence of the statement proves the lock
+    // is never requested.
+    await prisma.user.update({
       where: { id: userId },
-      select: { updatedAt: true, timeZone: true },
+      data: { timeZone: 'Europe/London' },
     });
-    // Every page load calls this; the common case must not be a write.
-    expect(after.updatedAt).toEqual(before.updatedAt);
-    expect(after.timeZone).toBe('Europe/London');
+    const updates: Array<string> = [];
+    prisma.$on('query', (e) => {
+      if (/^\s*UPDATE/i.test(e.query)) updates.push(e.query);
+    });
+    queueTimeZoneUpdate(
+      { id: userId, timeZone: 'Europe/London' },
+      'Europe/London',
+    );
+    await settle();
+    expect(updates).toEqual([]);
   });
 });

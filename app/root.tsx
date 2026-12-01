@@ -147,9 +147,6 @@ export async function loader({ request }: LoaderFunctionArgs) {
     desc: 'getUserId in root',
   });
   const locale = getLocaleFromRequest(request);
-  // Remembered so a note can be scheduled for this person's morning on a
-  // request that isn't theirs — the delivery sweep has no client hints.
-  queueTimeZoneUpdate(userId, getHints(request).timeZone);
 
   // Four independent I/O operations — the user lookup, the session toast
   // read, the unread notification count, and the honeypot props. Previously
@@ -166,6 +163,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
                 id: true,
                 name: true,
                 username: true,
+                timeZone: true,
                 image: { select: { id: true } },
                 roles: {
                   select: {
@@ -190,6 +188,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
     honeypot.getInputProps(),
   ]);
   const { toast, headers: toastHeaders } = toastResult;
+  // Remembered so a note can be scheduled for this person's morning on a
+  // request that isn't theirs — the delivery sweep has no client hints.
+  queueTimeZoneUpdate(user, getHints(request).timeZone);
 
   if (userId && !user) {
     console.info('something weird happened');
