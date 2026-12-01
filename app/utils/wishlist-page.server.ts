@@ -1,6 +1,7 @@
 import { invariantResponse } from '@epic-web/invariant';
 import { type WishlistUser } from '#app/components/wishlist';
 import { queueLogEvent } from './analytics.server.ts';
+import { getActiveAnnouncement } from './announcements.server.ts';
 import { prisma } from './db.server.ts';
 import { getRelationshipDetails, isFriendOfFriend } from './friends.server.ts';
 import { loadClaimStates } from './wishlist-claims.server.ts';
@@ -278,17 +279,24 @@ export async function loadOwnWishlistPageData({
       })
     : null;
 
-  const publicShare = await prisma.wishlistPublicShare.findUnique({
-    select: {
-      token: true,
-      createdAt: true,
-    },
-    where: {
-      ownerId: userId,
-    },
-  });
+  // The announcement rides with the page data so the background prefetch of
+  // /wishlist (resources/prefetch/wishlist) carries it too; otherwise an
+  // in-app navigation renders from a payload that never has one.
+  const [publicShare, announcement] = await Promise.all([
+    prisma.wishlistPublicShare.findUnique({
+      select: {
+        token: true,
+        createdAt: true,
+      },
+      where: {
+        ownerId: userId,
+      },
+    }),
+    getActiveAnnouncement({ userId, placement: 'own-wishlist' }),
+  ]);
 
   return {
+    announcement,
     user: {
       ...user,
       wishlistItems,

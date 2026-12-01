@@ -1,10 +1,16 @@
 /**
  * @vitest-environment jsdom
  */
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRoutesStub } from 'react-router';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { buildMoveTargets } from './wishlist';
 import { Wishlist } from './index';
 
@@ -49,6 +55,8 @@ vi.mock('react-router', async () => {
   };
 });
 
+const openCreate = vi.hoisted(() => vi.fn());
+
 vi.mock('#app/routes/wishlist+/__wishlist-item-editor', () => {
   const React = require('react');
   const WishlistItemEditor = React.forwardRef((_props: any, ref: any) => {
@@ -64,7 +72,7 @@ vi.mock('#app/routes/wishlist+/__wishlist-item-editor', () => {
         toggle: () => {},
         openView: () => {},
         openEdit: () => {},
-        openCreate: () => {},
+        openCreate: () => openCreate(),
       }),
       [],
     );
@@ -505,7 +513,9 @@ describe('Wishlist components', () => {
 
     render(<App />);
 
-    await user.click(await screen.findByRole('button', { name: /^organize$/i }));
+    await user.click(
+      await screen.findByRole('button', { name: /^organize$/i }),
+    );
     expect(
       await screen.findByRole('button', { name: /drag item flat item/i }),
     ).toBeInTheDocument();
@@ -515,7 +525,9 @@ describe('Wishlist components', () => {
     await user.click(
       screen.getByRole('button', { name: /category reorder mode/i }),
     );
-    await user.click(screen.getByRole('button', { name: /item reorder mode/i }));
+    await user.click(
+      screen.getByRole('button', { name: /item reorder mode/i }),
+    );
     expect(
       await screen.findByRole('button', { name: /drag item flat item/i }),
     ).toBeInTheDocument();
@@ -785,7 +797,9 @@ describe('Wishlist components', () => {
 
     render(<App />);
 
-    await user.click(await screen.findByRole('button', { name: /^organize$/i }));
+    await user.click(
+      await screen.findByRole('button', { name: /^organize$/i }),
+    );
     await user.click(
       await screen.findByRole('button', { name: /category reorder mode/i }),
     );
@@ -825,7 +839,9 @@ describe('Wishlist components', () => {
 
     render(<App />);
 
-    await user.click(await screen.findByRole('button', { name: /^organize$/i }));
+    await user.click(
+      await screen.findByRole('button', { name: /^organize$/i }),
+    );
     await user.click(
       await screen.findByRole('button', { name: /category reorder mode/i }),
     );
@@ -873,7 +889,9 @@ describe('Wishlist components', () => {
 
     render(<App />);
 
-    await user.click(await screen.findByRole('button', { name: /^organize$/i }));
+    await user.click(
+      await screen.findByRole('button', { name: /^organize$/i }),
+    );
     await user.click(
       await screen.findByRole('button', { name: /category reorder mode/i }),
     );
@@ -986,5 +1004,72 @@ describe('buildMoveTargets', () => {
       { id: 'optimistic-category:mut-1', name: 'Movies', order: 0 },
     ];
     expect(buildMoveTargets(categories)).toEqual([]);
+  });
+});
+
+describe('Wishlist announcement slot', () => {
+  const owner = {
+    id: 'user1',
+    username: 'jane',
+    name: 'Jane',
+    image: { id: 'img1' },
+    wishlistItems: [
+      {
+        id: '1',
+        title: 'Item one',
+        ownerId: 'user1',
+        note: null,
+        url: null,
+        type: 'text',
+        categoryId: null,
+        sortOrder: 0,
+        updatedAt: new Date(),
+        status: 'ACTIVE' as const,
+        repeatable: false,
+      },
+    ],
+    wishlistCategories: [],
+  };
+  const announcement = {
+    id: 'repeatable-items',
+    title: 'Multiples welcome',
+    body: 'Body.',
+    cta: { label: 'Add a gift card', to: '/?add=1' },
+  };
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function renderAt(url: string) {
+    const App = createRoutesStub([
+      {
+        path: '/',
+        Component: () => (
+          <Wishlist isOwner user={owner} announcement={announcement} />
+        ),
+      },
+    ]);
+    render(<App initialEntries={[url]} />);
+  }
+
+  it('opens the add-item editor from the hint link on the same page', async () => {
+    renderAt('/');
+    await userEvent.click(
+      await screen.findByRole('link', { name: 'Add a gift card' }),
+    );
+    await waitFor(() => expect(openCreate).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not count the hint as seen while Past items are showing', async () => {
+    renderAt('/?view=past');
+    await screen.findByText('My Wishlist');
+    expect(screen.queryByTestId('announcement-hint')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

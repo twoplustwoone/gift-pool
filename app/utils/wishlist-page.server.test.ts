@@ -45,6 +45,9 @@ vi.mock('./wishlist.server.ts', () => ({
 // prisma.wishlistClaim stub.
 const loadClaimStates = vi.fn();
 
+const getActiveAnnouncement = vi.hoisted(() => vi.fn());
+vi.mock('./announcements.server.ts', () => ({ getActiveAnnouncement }));
+
 vi.mock('./wishlist-claims.server.ts', () => ({
   loadClaimStates: (...args: Array<unknown>) => loadClaimStates(...args),
 }));
@@ -492,5 +495,30 @@ describe('loadOwnWishlistPageData', () => {
     expect(queueLogEvent).not.toHaveBeenCalled();
     expect(result.analytics.viewEventId).toBeNull();
     expect(result.analytics.requestId).toBeNull();
+  });
+
+  // The background prefetch of /wishlist renders from this same payload, so
+  // the announcement has to come from here, not from the route loader.
+  it("carries the owner's active wishlist announcement", async () => {
+    userFindFirst.mockResolvedValueOnce(createOwnUserRow());
+    const announcement = {
+      id: 'repeatable-items',
+      title: 'Multiples welcome',
+      body: 'Body',
+      cta: null,
+    };
+    getActiveAnnouncement.mockResolvedValueOnce(announcement);
+
+    const result = await loadOwnWishlistPageData({
+      includeAnalytics: false,
+      origin: 'https://giftpool.app',
+      userId: 'owner-1',
+    });
+
+    expect(getActiveAnnouncement).toHaveBeenCalledWith({
+      userId: 'owner-1',
+      placement: 'own-wishlist',
+    });
+    expect(result.announcement).toEqual(announcement);
   });
 });
