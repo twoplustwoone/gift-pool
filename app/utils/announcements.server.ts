@@ -181,12 +181,22 @@ export async function recordAnnouncementInteraction({
       recorded = true;
     } else {
       // No row yet, or this interaction is already recorded. The insert
-      // tells the two apart, and loses cleanly to a concurrent duplicate.
+      // tells the two apart.
       createdRow = await createView(userId, announcementId, {
         seenAt: now,
         [field]: now,
       });
       recorded = createdRow;
+      if (!createdRow) {
+        // A different first interaction from another device may have made
+        // the row between our update and our insert (a dismiss racing a
+        // click). That row lacks this field, so try the update once more.
+        const retry = await prisma.announcementView.updateMany({
+          where: { userId, announcementId, [field]: null },
+          data: { [field]: now },
+        });
+        recorded = retry.count > 0;
+      }
     }
   }
 
