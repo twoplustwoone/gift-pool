@@ -15,6 +15,7 @@
  * Read only through `announcements.server.ts`.
  */
 import { type ChangelogEntry } from './changelog.ts';
+import { prisma } from './db.server.ts';
 
 export const ANNOUNCEMENT_PLACEMENTS = ['own-wishlist'] as const;
 export type AnnouncementPlacement = (typeof ANNOUNCEMENT_PLACEMENTS)[number];
@@ -59,7 +60,57 @@ export type Announcement = {
   retireWhen?: AnnouncementPredicate;
 };
 
-export const ANNOUNCEMENTS: readonly Announcement[] = [];
+// Predicates: one indexed lookup each (WishlistItem is indexed by ownerId).
+
+/** Has at least one item on their wishlist right now. */
+const ownsActiveWishlistItems: AnnouncementPredicate = async ({ userId }) =>
+  (await prisma.wishlistItem.findFirst({
+    where: { ownerId: userId, status: 'ACTIVE' },
+    select: { id: true },
+  })) !== null;
+
+/** Has taken an item off as received or not wanted, even if they undid it. */
+const hasRemovedAnItemWithAReason: AnnouncementPredicate = async ({ userId }) =>
+  (await prisma.wishlistItemTransition.findFirst({
+    where: {
+      wishlistItem: { ownerId: userId },
+      kind: { in: ['RECEIVED', 'NOT_WANTED'] },
+    },
+    select: { id: true },
+  })) !== null;
+
+/** Has marked at least one item "Can be gifted more than once". */
+const hasARepeatableItem: AnnouncementPredicate = async ({ userId }) =>
+  (await prisma.wishlistItem.findFirst({
+    where: { ownerId: userId, repeatable: true },
+    select: { id: true },
+  })) !== null;
+
+export const ANNOUNCEMENTS: readonly Announcement[] = [
+  {
+    id: 'item-received-not-wanted',
+    changelogId: 'item-received-not-wanted',
+    placement: 'own-wishlist',
+    publishedAt: '2026-12-01',
+    expiresAt: '2027-03-01',
+    title: 'Say why an item comes off your list',
+    body: 'Under "Remove from wishlist", pick "Already got it" or "Don\'t want it anymore". Anyone planning to give it hears about it after 5 minutes, so you have time to undo.',
+    audience: ownsActiveWishlistItems,
+    retireWhen: hasRemovedAnItemWithAReason,
+  },
+  {
+    id: 'repeatable-items',
+    changelogId: 'repeatable-items',
+    placement: 'own-wishlist',
+    publishedAt: '2026-12-01',
+    expiresAt: '2027-03-01',
+    title: 'Multiples welcome',
+    body: 'Turn on "Can be gifted more than once" for gift cards or anything you\'d like more than one of. It never shows as claimed, so several friends can give it.',
+    cta: { label: 'Add a gift card', to: '/wishlist?add=1' },
+    audience: ownsActiveWishlistItems,
+    retireWhen: hasARepeatableItem,
+  },
+];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
