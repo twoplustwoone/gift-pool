@@ -81,6 +81,7 @@ const hasRemovedAnItemWithAReason: AnnouncementPredicate = async ({ userId }) =>
 
 /** Has marked at least one item "Can be gifted more than once". */
 const hasARepeatableItem: AnnouncementPredicate = async ({ userId }) =>
+  // includes-removed-wishlist-items: a repeatable item the owner has since removed still shows they've used the feature, so the hint stays retired.
   (await prisma.wishlistItem.findFirst({
     where: { ownerId: userId, repeatable: true },
     select: { id: true },
