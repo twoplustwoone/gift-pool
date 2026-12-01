@@ -88,71 +88,88 @@ export function findAnnouncementRegistryProblems({
   changelog: readonly ChangelogEntry[];
   now: Date;
 }): string[] {
+  const changelogIds = new Set(changelog.map((entry) => entry.id));
+  return [
+    ...findChangelogProblems(changelog),
+    ...announcements.flatMap((announcement, index) => [
+      ...findIdProblems(
+        'Announcement',
+        announcement.id,
+        announcements.slice(0, index).map((a) => a.id),
+      ),
+      ...(changelogIds.has(announcement.changelogId)
+        ? []
+        : [
+            `Announcement "${announcement.id}" points at changelog entry "${announcement.changelogId}", which does not exist.`,
+          ]),
+      ...findDateProblems(announcement, now),
+    ]),
+  ];
+}
+
+function findChangelogProblems(changelog: readonly ChangelogEntry[]) {
+  return changelog.flatMap((entry, index) => [
+    ...findIdProblems(
+      'Changelog entry',
+      entry.id,
+      changelog.slice(0, index).map((e) => e.id),
+      'Changelog id',
+    ),
+    ...(parseAnnouncementDate(entry.date)
+      ? []
+      : [
+          `Changelog entry "${entry.id}" has date "${entry.date}", which is not a YYYY-MM-DD date.`,
+        ]),
+  ]);
+}
+
+function findIdProblems(
+  label: string,
+  id: string,
+  earlierIds: string[],
+  duplicateLabel = `${label} id`,
+) {
   const problems: string[] = [];
+  if (!ID_PATTERN.test(id)) {
+    problems.push(`${label} "${id}" needs a kebab-case id.`);
+  }
+  if (earlierIds.includes(id)) {
+    problems.push(`${duplicateLabel} "${id}" is used more than once.`);
+  }
+  return problems;
+}
 
-  const changelogIds = new Set<string>();
-  for (const entry of changelog) {
-    if (!ID_PATTERN.test(entry.id)) {
-      problems.push(`Changelog entry "${entry.id}" needs a kebab-case id.`);
-    }
-    if (changelogIds.has(entry.id)) {
-      problems.push(`Changelog id "${entry.id}" is used more than once.`);
-    }
-    changelogIds.add(entry.id);
-    if (!parseAnnouncementDate(entry.date)) {
-      problems.push(
-        `Changelog entry "${entry.id}" has date "${entry.date}", which is not a YYYY-MM-DD date.`,
-      );
-    }
+function findDateProblems(announcement: Announcement, now: Date) {
+  const { id } = announcement;
+  const publishedAt = parseAnnouncementDate(announcement.publishedAt);
+  const expiresAt = parseAnnouncementDate(announcement.expiresAt);
+  const problems: string[] = [];
+  if (!publishedAt) {
+    problems.push(
+      `Announcement "${id}" has publishedAt "${announcement.publishedAt}", which is not a YYYY-MM-DD date.`,
+    );
+  }
+  if (!expiresAt) {
+    problems.push(
+      `Announcement "${id}" has expiresAt "${announcement.expiresAt}", which is not a YYYY-MM-DD date.`,
+    );
+  }
+  if (!publishedAt || !expiresAt) return problems;
+
+  const windowDays = (expiresAt.getTime() - publishedAt.getTime()) / DAY_MS;
+  if (windowDays <= 0) {
+    problems.push(`Announcement "${id}" expires before it is published.`);
+  } else if (windowDays > ANNOUNCEMENT_MAX_WINDOW_DAYS) {
+    problems.push(
+      `Announcement "${id}" runs ${windowDays} days. The limit is ${ANNOUNCEMENT_MAX_WINDOW_DAYS}.`,
+    );
   }
 
-  const announcementIds = new Set<string>();
-  for (const announcement of announcements) {
-    const { id } = announcement;
-    if (!ID_PATTERN.test(id)) {
-      problems.push(`Announcement "${id}" needs a kebab-case id.`);
-    }
-    if (announcementIds.has(id)) {
-      problems.push(`Announcement id "${id}" is used more than once.`);
-    }
-    announcementIds.add(id);
-
-    if (!changelogIds.has(announcement.changelogId)) {
-      problems.push(
-        `Announcement "${id}" points at changelog entry "${announcement.changelogId}", which does not exist.`,
-      );
-    }
-
-    const publishedAt = parseAnnouncementDate(announcement.publishedAt);
-    const expiresAt = parseAnnouncementDate(announcement.expiresAt);
-    if (!publishedAt) {
-      problems.push(
-        `Announcement "${id}" has publishedAt "${announcement.publishedAt}", which is not a YYYY-MM-DD date.`,
-      );
-    }
-    if (!expiresAt) {
-      problems.push(
-        `Announcement "${id}" has expiresAt "${announcement.expiresAt}", which is not a YYYY-MM-DD date.`,
-      );
-    }
-    if (!publishedAt || !expiresAt) continue;
-
-    const windowDays = (expiresAt.getTime() - publishedAt.getTime()) / DAY_MS;
-    if (windowDays <= 0) {
-      problems.push(`Announcement "${id}" expires before it is published.`);
-    } else if (windowDays > ANNOUNCEMENT_MAX_WINDOW_DAYS) {
-      problems.push(
-        `Announcement "${id}" runs ${windowDays} days. The limit is ${ANNOUNCEMENT_MAX_WINDOW_DAYS}.`,
-      );
-    }
-
-    const daysPastExpiry = (now.getTime() - expiresAt.getTime()) / DAY_MS;
-    if (daysPastExpiry > ANNOUNCEMENT_EXPIRY_GRACE_DAYS) {
-      problems.push(
-        `Announcement "${id}" expired on ${announcement.expiresAt}. Delete it from announcement-registry.server.ts (its changelog entry stays).`,
-      );
-    }
+  const daysPastExpiry = (now.getTime() - expiresAt.getTime()) / DAY_MS;
+  if (daysPastExpiry > ANNOUNCEMENT_EXPIRY_GRACE_DAYS) {
+    problems.push(
+      `Announcement "${id}" expired on ${announcement.expiresAt}. Delete it from announcement-registry.server.ts (its changelog entry stays).`,
+    );
   }
-
   return problems;
 }
