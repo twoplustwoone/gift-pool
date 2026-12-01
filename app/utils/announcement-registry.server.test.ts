@@ -193,6 +193,23 @@ describe('the wishlist announcements', () => {
     expect(await retireWhen({ userId: user.id, now })).toBe(true);
   });
 
+  it('stays retired after the removed item is hard-deleted', async () => {
+    // A removed item nothing refers to is deleted outright after the undo
+    // window, taking its transitions with it. The sweep's analytics event
+    // under the owner outlives both.
+    const retireWhen = byId('item-received-not-wanted').retireWhen!;
+    const user = await owner();
+    await prisma.analyticsEvent.create({
+      data: {
+        eventId: `test-${user.id}`,
+        name: 'wishlist_item_not_wanted',
+        userId: user.id,
+        source: 'server',
+      },
+    });
+    expect(await retireWhen({ userId: user.id, now })).toBe(true);
+  });
+
   it("ignores someone else's removals", async () => {
     const retireWhen = byId('item-received-not-wanted').retireWhen!;
     const [user, other] = await Promise.all([owner(), owner()]);

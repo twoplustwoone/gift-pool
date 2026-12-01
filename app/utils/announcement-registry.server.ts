@@ -69,12 +69,24 @@ const ownsActiveWishlistItems: AnnouncementPredicate = async ({ userId }) =>
     select: { id: true },
   })) !== null;
 
-/** Has taken an item off as received or not wanted, even if they undid it. */
+/**
+ * Has taken an item off as received or not wanted, even if they undid it.
+ * The transition rows go when an unreferenced removed item is hard-deleted,
+ * so the analytics events the sweep logs under the owner once a removal
+ * outlives its undo window are the durable record.
+ */
 const hasRemovedAnItemWithAReason: AnnouncementPredicate = async ({ userId }) =>
   (await prisma.wishlistItemTransition.findFirst({
     where: {
       wishlistItem: { ownerId: userId },
       kind: { in: ['RECEIVED', 'NOT_WANTED'] },
+    },
+    select: { id: true },
+  })) !== null ||
+  (await prisma.analyticsEvent.findFirst({
+    where: {
+      userId,
+      name: { in: ['wishlist_item_received', 'wishlist_item_not_wanted'] },
     },
     select: { id: true },
   })) !== null;
