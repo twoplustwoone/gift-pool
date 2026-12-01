@@ -121,10 +121,7 @@ const AboutRoute = () => {
       </section>
 
       <section className="mt-16 rounded-xl border border-border/60 bg-card px-6 py-8 text-center">
-        <LuCoffee
-          className="mx-auto h-8 w-8 text-warning"
-          aria-hidden
-        />
+        <LuCoffee className="mx-auto h-8 w-8 text-warning" aria-hidden />
         <h2 className="mt-3 text-lg font-semibold tracking-tight">
           Support the project
         </h2>
