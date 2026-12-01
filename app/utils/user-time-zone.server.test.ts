@@ -68,4 +68,22 @@ describe('queueTimeZoneUpdate', () => {
     expect(after.updatedAt).toEqual(before.updatedAt);
     expect(after.timeZone).toBe('Europe/London');
   });
+
+  it('issues no UPDATE when the zone has not changed', async () => {
+    // A zero-row UPDATE still takes SQLite's single write lock, so a no-op
+    // write on every page load timed out behind other writers
+    // (GIFTPOOL-UI-3A). Only the absence of the statement proves the lock
+    // is never requested.
+    await prisma.user.update({
+      where: { id: userId },
+      data: { timeZone: 'Europe/London' },
+    });
+    const updates: Array<string> = [];
+    prisma.$on('query', (e) => {
+      if (/^\s*UPDATE/i.test(e.query)) updates.push(e.query);
+    });
+    queueTimeZoneUpdate(userId, 'Europe/London');
+    await settle();
+    expect(updates).toEqual([]);
+  });
 });
