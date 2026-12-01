@@ -91,9 +91,16 @@ export const AnnouncementHint = ({
  */
 export const AnnouncementSlot = ({
   announcement,
+  hidden = false,
   className,
 }: {
   announcement: ActiveAnnouncement | null;
+  /**
+   * Hide without unmounting, so the slot keeps its announcement while the
+   * page shows something else. A hidden slot reports nothing: the hint only
+   * counts as seen once it is on screen.
+   */
+  hidden?: boolean;
   className?: string;
 }) => {
   const [shown, setShown] = useState(announcement);
@@ -105,12 +112,12 @@ export const AnnouncementSlot = ({
   }, [announcement, shown]);
 
   useEffect(() => {
-    if (!shown || reportedId.current === shown.id) return;
+    if (!shown || hidden || reportedId.current === shown.id) return;
     reportedId.current = shown.id;
     reportAnnouncementInteraction(shown.id, 'seen');
-  }, [shown]);
+  }, [shown, hidden]);
 
-  if (!shown || dismissed) return null;
+  if (!shown || dismissed || hidden) return null;
   return (
     <AnnouncementHint
       announcement={shown}

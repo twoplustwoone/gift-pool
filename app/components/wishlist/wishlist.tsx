@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LuPlus } from 'react-icons/lu';
 import { useFetcher, useSearchParams } from 'react-router';
 
+import { AnnouncementSlot } from '#app/components/announcement-hint.tsx';
 import { PageShell } from '#app/components/page-shell.tsx';
 import { useToast } from '#app/components/toaster.tsx';
 import {
@@ -18,6 +19,7 @@ import {
   WishlistItemEditor,
   type WishlistItemEditorHandle,
 } from '#app/routes/wishlist+/__wishlist-item-editor';
+import { type ActiveAnnouncement } from '#app/utils/announcements.ts';
 import { createClientMutationId } from '#app/utils/client-mutation-id.ts';
 
 import { type OwnerItemChange } from '#app/utils/wishlist.ts';
@@ -79,11 +81,10 @@ type WishlistProps = Readonly<{
   publicShare?: WishlistPublicShare | null;
   isPublicView?: boolean;
   /**
-   * Shown above the items on the active wishlist view. Hidden, not
-   * unmounted, while organizing or viewing Past items, so a hint the slot
-   * is holding comes back when the owner returns.
+   * The owner's feature announcement, shown above the items on the active
+   * wishlist view. Undefined renders no slot at all.
    */
-  announcementSlot?: React.ReactNode;
+  announcement?: ActiveAnnouncement | null;
 }>;
 type ReorderDragHandlers = {
   onDragCancel: () => void;
@@ -664,7 +665,7 @@ export const Wishlist = ({
   origin,
   publicShare,
   isPublicView = false,
-  announcementSlot,
+  announcement,
 }: WishlistProps) => {
   const displayName = user.name ?? user.username;
   const [searchParams, setSearchParams] = useSearchParams();
@@ -705,14 +706,18 @@ export const Wishlist = ({
   // Deep link from the dashboard: /wishlist?add=1 opens the add-item editor
   // immediately instead of making the user find the Add button a second
   // time (June 2026 audit). Param is consumed so refresh doesn't re-open.
+  // Keyed on the param, not mount-only: a link to ?add=1 from this same page
+  // (the "Multiples welcome" announcement's) changes only the query string,
+  // and the route stays mounted.
+  const addParam = searchParams.get('add');
   useEffect(() => {
-    if (!isOwner || searchParams.get('add') !== '1') return;
+    if (!isOwner || addParam !== '1') return;
     openQuickAdd(null);
     const params = new URLSearchParams(searchParams);
     params.delete('add');
     setSearchParams(params, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [addParam, isOwner]);
 
   // actionFetcher owns the category delete flow
   const actionFetcher = useFetcher();
@@ -859,10 +864,15 @@ export const Wishlist = ({
         onStartOrganize={startItemReorderMode}
       />
       <PageShell className="min-h-0 flex-1 py-8">
-        {announcementSlot ? (
-          <div hidden={isReorderMode || view !== 'wishlist'}>
-            {announcementSlot}
-          </div>
+        {isOwner && announcement !== undefined ? (
+          // Hidden rather than unmounted while organizing or on Past items,
+          // so the hint is still there when the owner comes back, and isn't
+          // counted as seen while it is off screen.
+          <AnnouncementSlot
+            announcement={announcement}
+            hidden={isReorderMode || view !== 'wishlist'}
+            className="mb-4"
+          />
         ) : null}
         <WishlistBody
           activeItemCategoryKey={activeItemCategoryKey}

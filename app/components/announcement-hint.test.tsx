@@ -99,6 +99,24 @@ describe('AnnouncementSlot', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('reports nothing while hidden, and reports once shown', async () => {
+    let setHidden: (hidden: boolean) => void = () => {};
+    const Host = () => {
+      const [hidden, set] = useState(true);
+      setHidden = set;
+      return <AnnouncementSlot announcement={repeatable} hidden={hidden} />;
+    };
+    const Stub = createRoutesStub([{ path: '/', Component: Host }]);
+    render(<Stub initialEntries={['/']} />);
+
+    expect(screen.queryByTestId('announcement-hint')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    act(() => setHidden(false));
+    expect(await screen.findByTestId('announcement-hint')).toBeTruthy();
+    await waitFor(() => expect(reported()).toEqual(['repeatable-items:seen']));
+  });
+
   it('stays quiet when the report fails', async () => {
     fetchMock.mockRejectedValue(new Error('offline'));
     renderSlot(repeatable);

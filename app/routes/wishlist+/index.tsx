@@ -5,7 +5,6 @@ import {
   type LoaderFunctionArgs,
   useLoaderData,
 } from 'react-router';
-import { AnnouncementSlot } from '#app/components/announcement-hint.tsx';
 import { GeneralErrorBoundary } from '#app/components/error-boundary.tsx';
 import { Wishlist, type WishlistUser } from '#app/components/wishlist';
 import { track } from '#app/utils/analytics.client.ts';
@@ -114,12 +113,7 @@ const WishlistIndex = () => {
       user={user}
       origin={data.origin}
       publicShare={publicShare}
-      announcementSlot={
-        <AnnouncementSlot
-          announcement={data.announcement ?? null}
-          className="mb-4"
-        />
-      }
+      announcement={data.announcement ?? null}
     />
   );
 };
