@@ -155,6 +155,13 @@ export const ANALYTIC_EVENT_NAMES = [
   'exchange_cancelled',
   'exchange_join_prompt_dismissed',
   'exchange_participant_left_after_draw',
+  // Feature announcements (app/utils/announcements.server.ts). Funnel:
+  //   announcement_viewed → announcement_cta_clicked | announcement_dismissed
+  // Each fires at most once per user per announcement. `announcementId` is
+  // the only property. Shown only to signed-in users, so user-required.
+  'announcement_viewed',
+  'announcement_dismissed',
+  'announcement_cta_clicked',
   // Browser/device/PWA environment snapshot. Anonymous-capable and deduped
   // daily by visitor id in analytics.server.ts.
   CLIENT_ENVIRONMENT_EVENT_NAME,
@@ -310,4 +317,8 @@ export const USER_REQUIRED_EVENTS: Set<AnalyticEventName> = new Set([
   'solo_gift_committed',
   'gift_outcome_recorded',
   'saved_idea_promoted',
+  // Announcements only render for, and record against, a signed-in user.
+  'announcement_viewed',
+  'announcement_dismissed',
+  'announcement_cta_clicked',
 ]);
