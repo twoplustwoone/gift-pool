@@ -14,17 +14,13 @@ import {
   type Announcement,
   type AnnouncementPlacement,
 } from './announcement-registry.server.ts';
+import {
+  type ActiveAnnouncement,
+  type AnnouncementInteraction,
+} from './announcements.ts';
 import { prisma } from './db.server.ts';
 
-/** What a loader hands to the page. Serializable; no predicates. */
-export type ActiveAnnouncement = {
-  id: string;
-  title: string;
-  body: string;
-  cta: { label: string; to: string } | null;
-};
-
-export type AnnouncementInteraction = 'seen' | 'dismissed' | 'cta_clicked';
+export type { ActiveAnnouncement, AnnouncementInteraction };
 
 function isLive(announcement: Announcement, now: Date) {
   const publishedAt = parseAnnouncementDate(announcement.publishedAt);
