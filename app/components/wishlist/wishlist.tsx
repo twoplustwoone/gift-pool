@@ -78,6 +78,12 @@ type WishlistProps = Readonly<{
   origin?: string;
   publicShare?: WishlistPublicShare | null;
   isPublicView?: boolean;
+  /**
+   * Shown above the items on the active wishlist view. Hidden, not
+   * unmounted, while organizing or viewing Past items, so a hint the slot
+   * is holding comes back when the owner returns.
+   */
+  announcementSlot?: React.ReactNode;
 }>;
 type ReorderDragHandlers = {
   onDragCancel: () => void;
@@ -658,6 +664,7 @@ export const Wishlist = ({
   origin,
   publicShare,
   isPublicView = false,
+  announcementSlot,
 }: WishlistProps) => {
   const displayName = user.name ?? user.username;
   const [searchParams, setSearchParams] = useSearchParams();
@@ -852,6 +859,11 @@ export const Wishlist = ({
         onStartOrganize={startItemReorderMode}
       />
       <PageShell className="min-h-0 flex-1 py-8">
+        {announcementSlot ? (
+          <div hidden={isReorderMode || view !== 'wishlist'}>
+            {announcementSlot}
+          </div>
+        ) : null}
         <WishlistBody
           activeItemCategoryKey={activeItemCategoryKey}
           activeItems={activeItems}

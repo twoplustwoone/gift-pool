@@ -2,11 +2,14 @@ import { useEffect, useRef } from 'react';
 import {
   data,
   type ClientLoaderFunctionArgs,
-  type LoaderFunctionArgs, useLoaderData 
+  type LoaderFunctionArgs,
+  useLoaderData,
 } from 'react-router';
+import { AnnouncementSlot } from '#app/components/announcement-hint.tsx';
 import { GeneralErrorBoundary } from '#app/components/error-boundary.tsx';
 import { Wishlist, type WishlistUser } from '#app/components/wishlist';
 import { track } from '#app/utils/analytics.client.ts';
+import { type ActiveAnnouncement } from '#app/utils/announcements.ts';
 import { requireUserId } from '#app/utils/auth.server.ts';
 import { getDomainUrl } from '#app/utils/misc.tsx';
 import { takePrefetchCache } from '#app/utils/prefetch-cache.client.ts';
@@ -29,6 +32,7 @@ type LoaderData = {
     createdAt: string;
   } | null;
   origin: string;
+  announcement: ActiveAnnouncement | null;
 };
 export async function loader({ request }: LoaderFunctionArgs) {
   const { requestId, sessionId } = await getRequestContext(request);
@@ -110,6 +114,12 @@ const WishlistIndex = () => {
       user={user}
       origin={data.origin}
       publicShare={publicShare}
+      announcementSlot={
+        <AnnouncementSlot
+          announcement={data.announcement ?? null}
+          className="mb-4"
+        />
+      }
     />
   );
 };
