@@ -28,10 +28,12 @@ const faqs = [
   },
 ];
 
-// Required by the Amazon Associates Operating Agreement — the exact statement
-// must appear on the site. Keep in sync with the matching section on /about.
+// The first sentence is required by the Amazon Associates Operating Agreement —
+// that exact statement must appear on the site. The sentences after it cover
+// the other networks in affiliate.server.ts, so name a network here when its
+// env var is set. Keep in sync with the matching section on /about.
 const AFFILIATE_DISCLOSURE =
-  'As an Amazon Associate, GiftPool earns from qualifying purchases. Some product links on wishlists and gift ideas are affiliate links — clicking them costs you nothing and never changes the price, but GiftPool may earn a small commission that helps cover hosting.';
+  'As an Amazon Associate, GiftPool earns from qualifying purchases. GiftPool is also an Etsy affiliate. Some product links on wishlists and gift ideas are affiliate links — clicking them costs you nothing and never changes the price, but GiftPool may earn a small commission that helps cover hosting.';
 
 const SupportRoute = () => {
   return (

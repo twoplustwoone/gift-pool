@@ -98,9 +98,9 @@ const AboutRoute = () => {
         </h2>
         <p className="mx-auto mt-4 max-w-xl text-center text-body-md leading-relaxed text-muted-foreground">
           As an Amazon Associate, GiftPool earns from qualifying purchases.
-          Some product links are affiliate links — they cost you nothing and
-          never change the price, but they may earn a small commission that
-          helps cover hosting.
+          GiftPool is also an Etsy affiliate. Some product links are affiliate
+          links — they cost you nothing and never change the price, but they may
+          earn a small commission that helps cover hosting.
         </p>
       </section>
 
