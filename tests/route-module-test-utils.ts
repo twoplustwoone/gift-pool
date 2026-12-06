@@ -2,10 +2,13 @@ import {
   type ActionFunctionArgs,
   type AppLoadContext,
   type LoaderFunctionArgs,
+  type RouterContextProvider,
 } from 'react-router';
 
 type RouteArgs = {
-  context: AppLoadContext;
+  // v8_middleware hands routes a RouterContextProvider; older tests still
+  // pass a plain object.
+  context: AppLoadContext | RouterContextProvider;
   params: Record<string, string | undefined>;
   request: Request;
 };
