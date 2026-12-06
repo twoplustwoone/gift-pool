@@ -10,8 +10,12 @@ import getPort, { portNumbers } from 'get-port';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { RouterContextProvider, type ServerBuild } from 'react-router';
+import {
+  cspNonceContext,
+  feedbackRateLimitedContext,
+  serverBuildContext,
+} from './react-router-context.js';
 import { getCanonicalRedirectTarget } from './redirects.js';
-import { cspNonceContext, serverBuildContext } from './react-router-context.js';
 
 const MODE = process.env.NODE_ENV ?? 'development';
 const IS_PROD = MODE === 'production';
@@ -196,8 +200,27 @@ const strongRateLimit = rateLimit({
   max: 100 * maxMultiple,
 });
 
+// A person sends feedback a handful of times at most; a bot ran one every two
+// minutes, each emailing the operator inbox (Dec 2026). Per hour, not minute.
+// Over the limit, the request is flagged rather than answered: the form posts
+// through a fetcher, and a bare 429 would land on the route error boundary of
+// whatever page the widget sits on. The action turns the flag into a form error.
+const feedbackRateLimit = rateLimit({
+  ...rateLimitDefault,
+  windowMs: 60 * 60 * 1000,
+  max: 5 * maxMultiple,
+  handler: (_req, res, next) => {
+    res.locals.feedbackRateLimited = true;
+    next();
+  },
+});
+
 const generalRateLimit = rateLimit(rateLimitDefault);
 app.use((req, res, next) => {
+  if (req.method === 'POST' && req.path.startsWith('/api/feedback')) {
+    return feedbackRateLimit(req, res, next);
+  }
+
   const strongPaths = [
     '/login',
     '/signup',
@@ -278,6 +301,10 @@ app.all(
       const context = new RouterContextProvider();
       context.set(cspNonceContext, res.locals.cspNonce);
       context.set(serverBuildContext, getBuild());
+      context.set(
+        feedbackRateLimitedContext,
+        res.locals.feedbackRateLimited === true,
+      );
       return context;
     },
     mode: MODE,

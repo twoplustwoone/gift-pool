@@ -12,6 +12,7 @@ type ServerBuildResult = Promise<{
 type GiftPoolRouterContexts = {
   cspNonceContext: RouterContext<string | undefined>;
   serverBuildContext: RouterContext<ServerBuildResult | undefined>;
+  feedbackRateLimitedContext: RouterContext<boolean>;
 };
 
 const globalRouterContexts = globalThis as typeof globalThis & {
@@ -21,7 +22,11 @@ const globalRouterContexts = globalThis as typeof globalThis & {
 globalRouterContexts.__giftPoolRouterContexts ??= {
   cspNonceContext: createContext<string | undefined>(undefined),
   serverBuildContext: createContext<ServerBuildResult | undefined>(undefined),
+  feedbackRateLimitedContext: createContext<boolean>(false),
 };
 
-export const { cspNonceContext, serverBuildContext } =
-  globalRouterContexts.__giftPoolRouterContexts;
+export const {
+  cspNonceContext,
+  serverBuildContext,
+  feedbackRateLimitedContext,
+} = globalRouterContexts.__giftPoolRouterContexts;

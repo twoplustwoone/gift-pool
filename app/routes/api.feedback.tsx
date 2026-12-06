@@ -15,12 +15,13 @@ import {
 import { checkHoneypot } from '#app/utils/honeypot.server.ts';
 import { getDomainUrl } from '#app/utils/misc.tsx';
 import { getRequestContext } from '#app/utils/request-context.server.ts';
+import { feedbackRateLimitedContext } from '../../server/react-router-context.ts';
 
 // Where operator notifications land. Mirrors the address the static support
 // page used to point its mailto links at.
 const FEEDBACK_INBOX = 'support@giftpool.app';
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ request, context }: ActionFunctionArgs) {
   const userId = await getUserId(request);
   const formData = await request.formData();
   await checkHoneypot(formData);
@@ -43,6 +44,21 @@ export async function action({ request }: ActionFunctionArgs) {
     return data(
       { result: submission.reply() },
       { status: submission.status === 'error' ? 400 : 200 },
+    );
+  }
+
+  // Flagged by the feedback rate limiter in server/index.ts. Answered here as
+  // a form error so the fetcher shows it instead of hitting an error boundary.
+  if (context.get(feedbackRateLimitedContext)) {
+    return data(
+      {
+        result: submission.reply({
+          formErrors: [
+            "You've sent a lot of feedback in the last hour. Please try again later.",
+          ],
+        }),
+      },
+      { status: 429 },
     );
   }
 
