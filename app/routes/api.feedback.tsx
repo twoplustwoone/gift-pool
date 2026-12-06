@@ -125,14 +125,16 @@ export async function action({ request }: ActionFunctionArgs) {
     }),
   );
 
-  // Send a transactional acknowledgment back to the submitter when we know
-  // their address. Fire-and-forget like the operator notification — a failure
-  // here must never turn a successful submission into a 500.
-  if (contactEmail) {
+  // Acknowledge only to an account's verified address, never to a typed one.
+  // The acknowledgment quotes the message back, so sending it to whatever
+  // address an anonymous visitor typed let bots deliver phishing text from our
+  // domain to arbitrary inboxes (Dec 2026). Fire-and-forget like the operator
+  // notification — a failure here must never turn a submission into a 500.
+  if (user) {
     dispatchEmail(
       'acknowledgment',
       sendEmail({
-        to: contactEmail,
+        to: user.email,
         subject: 'We got your feedback — thanks!',
         react: (
           <FeedbackAcknowledgedEmail

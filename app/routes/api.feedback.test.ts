@@ -89,13 +89,13 @@ describe('/api/feedback action', () => {
     expect(queueLogEvent).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'feedback_submitted' }),
     );
-    // One email to the operator inbox, one acknowledgment to the submitter.
-    expect(sendEmail).toHaveBeenCalledTimes(2);
+    // Only the operator inbox is emailed. An acknowledgment to a typed,
+    // unverified address would echo attacker text from our domain to anyone —
+    // the form was used as a phishing relay this way.
     const recipients = (
       sendEmail.mock.calls as unknown as Array<[{ to: string }]>
     ).map((call) => call[0].to);
-    expect(recipients).toContain('support@giftpool.app');
-    expect(recipients).toContain('guest@example.com');
+    expect(recipients).toEqual(['support@giftpool.app']);
 
     // No FEEDBACK_CC_EMAIL set in tests → the operator email omits cc.
     const operatorCall = (
@@ -151,6 +151,41 @@ describe('/api/feedback action', () => {
     expect(row.userId).toBe(user.id);
     expect(row.email).toBe('real-user@example.com');
     expect(row.type).toBe('FEATURE');
+
+    const recipients = (
+      sendEmail.mock.calls as unknown as Array<[{ to: string }]>
+    ).map((call) => call[0].to);
+    expect(recipients).toEqual([
+      'support@giftpool.app',
+      'real-user@example.com',
+    ]);
+  });
+
+  it('never acknowledges to a typed email, even from a logged-in submitter', async () => {
+    const user = await prisma.user.create({
+      data: { ...createUser(), email: 'real-user@example.com' },
+      select: { id: true },
+    });
+    const session = await prisma.session.create({
+      data: { userId: user.id, expirationDate: new Date(Date.now() + DAY_MS) },
+    });
+    const cookie = await getSessionCookieHeader(session);
+
+    await action(
+      toActionArgs({
+        request: createRequest(
+          { ...baseBody, email: 'victim@example.com' },
+          { cookie },
+        ),
+        params: {},
+        context: {} as any,
+      }),
+    );
+
+    const recipients = (
+      sendEmail.mock.calls as unknown as Array<[{ to: string }]>
+    ).map((call) => call[0].to);
+    expect(recipients).not.toContain('victim@example.com');
   });
 
   it('reports to Sentry when sendEmail resolves with an error status', async () => {
@@ -166,9 +201,19 @@ describe('/api/feedback action', () => {
       },
     } as never);
 
+    // Logged in, so both the operator email and the acknowledgment are sent.
+    const user = await prisma.user.create({
+      data: { ...createUser(), email: 'real-user@example.com' },
+      select: { id: true },
+    });
+    const session = await prisma.session.create({
+      data: { userId: user.id, expirationDate: new Date(Date.now() + DAY_MS) },
+    });
+    const cookie = await getSessionCookieHeader(session);
+
     const result = await action(
       toActionArgs({
-        request: createRequest({ ...baseBody, email: 'guest@example.com' }),
+        request: createRequest(baseBody, { cookie }),
         params: {},
         context: {} as any,
       }),
