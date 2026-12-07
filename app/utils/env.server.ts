@@ -29,6 +29,13 @@ const schema = z.object({
   VAPID_PRIVATE_KEY: z.string().optional(),
   // Contact URI for the push service (e.g. "mailto:you@example.com").
   VAPID_SUBJECT: z.string().optional(),
+  // Optional: Cloudflare Turnstile on the feedback form. Active only when both
+  // keys are set; unset (dev/CI/e2e) means no widget and no check. Only the
+  // site key reaches the client. TURNSTILE_HOSTNAMES is the comma-separated
+  // allowlist Siteverify's hostname must match — never localhost in prod.
+  TURNSTILE_SITE_KEY: z.string().optional(),
+  TURNSTILE_SECRET: z.string().optional(),
+  TURNSTILE_HOSTNAMES: z.string().optional(),
   // If you plan to use GitHub auth, remove the default:
   GITHUB_CLIENT_ID: z.string().default('MOCK_GITHUB_CLIENT_ID'),
   GITHUB_CLIENT_SECRET: z.string().default('MOCK_GITHUB_CLIENT_SECRET'),
@@ -78,6 +85,11 @@ export function getPublicEnv() {
     // Public VAPID key — the client needs it to subscribe to push. Safe to
     // expose; the private key stays server-side.
     VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
+    // Turnstile site key — public by design. Rendered only when the secret is
+    // also set, so the widget never appears without a server-side check.
+    TURNSTILE_SITE_KEY: process.env.TURNSTILE_SECRET
+      ? process.env.TURNSTILE_SITE_KEY
+      : undefined,
   };
 }
 
