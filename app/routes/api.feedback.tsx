@@ -9,12 +9,14 @@ import { getUserId } from '#app/utils/auth.server.ts';
 import { prisma } from '#app/utils/db.server.ts';
 import { sendEmail } from '#app/utils/email.server.ts';
 import {
+  FEEDBACK_TURNSTILE_ACTION,
   FeedbackSchema,
   type FeedbackType,
 } from '#app/utils/feedback-validation.ts';
 import { checkHoneypot } from '#app/utils/honeypot.server.ts';
 import { getDomainUrl } from '#app/utils/misc.tsx';
 import { getRequestContext } from '#app/utils/request-context.server.ts';
+import { verifyTurnstile } from '#app/utils/turnstile.server.ts';
 import { feedbackRateLimitedContext } from '../../server/react-router-context.ts';
 
 // Where operator notifications land. Mirrors the address the static support
@@ -59,6 +61,23 @@ export async function action({ request, context }: ActionFunctionArgs) {
         }),
       },
       { status: 429 },
+    );
+  }
+
+  // After the rate limit so a flood doesn't spend Siteverify calls.
+  const turnstile = await verifyTurnstile({
+    formData,
+    action: FEEDBACK_TURNSTILE_ACTION,
+    remoteIp: request.headers.get('fly-client-ip'),
+  });
+  if (!turnstile.ok) {
+    return data(
+      {
+        result: submission.reply({
+          formErrors: ["We couldn't verify this submission. Please try again."],
+        }),
+      },
+      { status: 400 },
     );
   }
 

@@ -30,6 +30,9 @@ export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
 };
 
 export const FEEDBACK_MESSAGE_MIN_LENGTH = 10;
+// Turnstile action for the feedback form; Siteverify must echo it back.
+export const FEEDBACK_TURNSTILE_ACTION = 'feedback';
+
 export const FEEDBACK_MESSAGE_MAX_LENGTH = 2000;
 
 // Optional email field on the form: blank is allowed (the action requires it
