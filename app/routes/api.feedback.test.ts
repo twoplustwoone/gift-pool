@@ -1,10 +1,12 @@
 /**
  * @vitest-environment node
  */
+import { http, HttpResponse } from 'msw';
 import { RouterContextProvider } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '#app/utils/db.server.ts';
 import { createUser } from '#tests/db-utils.ts';
+import { server } from '#tests/mocks/index.ts';
 import {
   getRouteResultData,
   getRouteResultStatus,
@@ -256,5 +258,74 @@ describe('/api/feedback action', () => {
     });
     expect(await prisma.feedback.count()).toBe(0);
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  describe('with Turnstile enabled', () => {
+    beforeEach(() => {
+      vi.stubEnv('TURNSTILE_SITE_KEY', 'site-key');
+      vi.stubEnv('TURNSTILE_SECRET', 'secret-key');
+      vi.stubEnv('TURNSTILE_HOSTNAMES', 'giftpool.app');
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    const submit = (extra: Record<string, string> = {}) =>
+      action(
+        toActionArgs({
+          request: createRequest({
+            ...baseBody,
+            email: 'guest@example.com',
+            ...extra,
+          }),
+          params: {},
+          context: new RouterContextProvider(),
+        }),
+      );
+
+    it('rejects a submission without a token and sends nothing', async () => {
+      const result = await submit();
+
+      expect(getRouteResultStatus(result)).toBe(400);
+      await expect(getRouteResultData(result)).resolves.toMatchObject({
+        result: { error: { '': [expect.stringMatching(/couldn't verify/)] } },
+      });
+      expect(await prisma.feedback.count()).toBe(0);
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it('rejects a token Siteverify refuses', async () => {
+      server.use(
+        http.post(
+          'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+          () => HttpResponse.json({ success: false }),
+        ),
+      );
+
+      const result = await submit({ 'cf-turnstile-response': 'bad' });
+
+      expect(getRouteResultStatus(result)).toBe(400);
+      expect(await prisma.feedback.count()).toBe(0);
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it('accepts a verified submission', async () => {
+      server.use(
+        http.post(
+          'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+          () =>
+            HttpResponse.json({
+              success: true,
+              action: 'feedback',
+              hostname: 'giftpool.app',
+            }),
+        ),
+      );
+
+      const result = await submit({ 'cf-turnstile-response': 'good' });
+
+      await expect(getRouteResultData(result)).resolves.toMatchObject({
+        ok: true,
+      });
+      expect(await prisma.feedback.count()).toBe(1);
+    });
   });
 });

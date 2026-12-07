@@ -6,14 +6,21 @@ import {
 } from '@conform-to/react';
 import { getZodConstraint, parseWithZod } from '@conform-to/zod';
 import { useEffect, useId } from 'react';
-import { LuBug, LuCircleCheck, LuLightbulb, LuMessageCircle } from 'react-icons/lu';
+import {
+  LuBug,
+  LuCircleCheck,
+  LuLightbulb,
+  LuMessageCircle,
+} from 'react-icons/lu';
 import { useFetcher, useLocation } from 'react-router';
 import { HoneypotInputs } from 'remix-utils/honeypot/react';
 import { ErrorList, Field, TextareaField } from '#app/components/forms.tsx';
+import { TurnstileWidget } from '#app/components/turnstile-widget.tsx';
 import { Label } from '#app/components/ui/label.tsx';
 import { StatusButton } from '#app/components/ui/status-button.tsx';
 import {
   FEEDBACK_MESSAGE_MAX_LENGTH,
+  FEEDBACK_TURNSTILE_ACTION,
   FeedbackSchema,
   type FeedbackType,
 } from '#app/utils/feedback-validation.ts';
@@ -25,7 +32,11 @@ const TYPE_OPTIONS: Array<{
   label: string;
   icon: React.ReactNode;
 }> = [
-  { value: 'BUG', label: 'Bug', icon: <LuBug className="h-4 w-4" aria-hidden /> },
+  {
+    value: 'BUG',
+    label: 'Bug',
+    icon: <LuBug className="h-4 w-4" aria-hidden />,
+  },
   {
     value: 'FEATURE',
     label: 'Idea',
@@ -161,6 +172,11 @@ export const FeedbackForm = ({
           errors={fields.email.errors}
         />
       )}
+
+      <TurnstileWidget
+        action={FEEDBACK_TURNSTILE_ACTION}
+        resetSignal={fetcher.data}
+      />
 
       <ErrorList id={form.errorId} errors={form.errors} />
 

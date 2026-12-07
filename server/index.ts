@@ -148,13 +148,15 @@ app.use(
           "'self'",
         ].filter(Boolean),
         'font-src': ["'self'"],
-        'frame-src': ["'self'"],
+        // Turnstile renders its challenge in an iframe from this origin.
+        'frame-src': ["'self'", 'https://challenges.cloudflare.com'],
         'img-src': ["'self'", 'data:'],
         'manifest-src': ["'self'"],
         'worker-src': ["'self'"],
         'script-src': [
           "'strict-dynamic'",
           "'self'",
+          'https://challenges.cloudflare.com',
           // @ts-expect-error
           (_, res) => `'nonce-${res.locals.cspNonce}'`,
         ],
