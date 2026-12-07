@@ -102,6 +102,17 @@ describe('verifyTurnstile', () => {
     });
   });
 
+  it.each([[null], ['ok'], [[true]]])(
+    'fails closed when Siteverify returns a non-object body (%j)',
+    async (body) => {
+      server.use(http.post(SITEVERIFY, () => HttpResponse.json(body)));
+      await expect(verify(formWithToken('tok'))).resolves.toEqual({
+        ok: false,
+        reason: 'siteverify-unavailable',
+      });
+    },
+  );
+
   it('fails closed when enabled without a hostname allowlist', async () => {
     vi.stubEnv('TURNSTILE_HOSTNAMES', '');
     const received = siteverifyReturns({ success: true });

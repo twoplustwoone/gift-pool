@@ -82,8 +82,16 @@ export async function verifyTurnstile({
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new Error(`siteverify ${response.status}`);
+    const parsed: unknown = await response.json();
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
+      throw new Error('siteverify returned a non-object body');
+    }
     // Each field is type-checked below before it is trusted.
-    result = (await response.json()) as typeof result;
+    result = parsed as typeof result;
   } catch (error) {
     captureException(error, { extra: { action } });
     return { ok: false, reason: 'siteverify-unavailable' };
