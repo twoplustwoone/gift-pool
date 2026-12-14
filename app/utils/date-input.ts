@@ -66,7 +66,11 @@ function monthIndex(name: string): number {
   return MONTHS.findIndex((m) => m.toLowerCase() === key);
 }
 
-function makeDateInput(year: number, month: number, day: number): string | null {
+function makeDateInput(
+  year: number,
+  month: number,
+  day: number,
+): string | null {
   const probe = new Date(Date.UTC(year, month, day));
   if (
     probe.getUTCFullYear() !== year ||
@@ -86,7 +90,9 @@ function fullYear(twoOrFourDigit: number): number {
 // output, plain ISO, and common typed shorthands. Ambiguous slash/dash
 // numeric dates ("3/4") resolve day-before-month, matching how the app
 // already displays every date elsewhere (formatExchangeDate's 'en-GB'
-// convention) — not the US month-before-day order.
+// convention) — not the US month-before-day order. A numeric date that only
+// makes sense month-first ("12/25/2026") is read that way instead of being
+// rejected.
 export function parseFlexibleDateInput(
   raw: string,
   referenceYear: number,
@@ -97,17 +103,18 @@ export function parseFlexibleDateInput(
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
   if (m) return makeDateInput(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 
-  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(s);
-  if (m)
-    return makeDateInput(
-      fullYear(Number(m[3])),
-      Number(m[2]) - 1,
-      Number(m[1]),
-    );
-
-  m = /^(\d{1,2})[/.-](\d{1,2})$/.exec(s);
-  if (m)
-    return makeDateInput(referenceYear, Number(m[2]) - 1, Number(m[1]));
+  m = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$/.exec(s);
+  if (m) {
+    const year = m[3] ? fullYear(Number(m[3])) : referenceYear;
+    const first = Number(m[1]);
+    const second = Number(m[2]);
+    // Day first. When the second number can't be a month ("12/25/2026"),
+    // the only reading is month-first, so take it rather than reject it.
+    if (second > 12 && first <= 12) {
+      return makeDateInput(year, first - 1, second);
+    }
+    return makeDateInput(year, second - 1, first);
+  }
 
   m = /^(\d{1,2}) ?([A-Za-z]{3,})\.?,? ?(\d{2,4})?$/.exec(s);
   if (m) {

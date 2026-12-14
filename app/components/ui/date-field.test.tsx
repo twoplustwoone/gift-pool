@@ -17,12 +17,12 @@ describe('DateField', () => {
     const { rerender } = render(
       <DateField label="Exchange date" value="" onChange={vi.fn()} />,
     );
-    expect(screen.getByPlaceholderText('mm/dd/yyyy')).toHaveValue('');
+    expect(screen.getByPlaceholderText('dd/mm/yyyy')).toHaveValue('');
 
     rerender(
       <DateField label="Exchange date" value="2026-12-24" onChange={vi.fn()} />,
     );
-    expect(screen.getByPlaceholderText('mm/dd/yyyy')).toHaveValue(
+    expect(screen.getByPlaceholderText('dd/mm/yyyy')).toHaveValue(
       '24 Dec 2026',
     );
   });
@@ -31,7 +31,7 @@ describe('DateField', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<DateField label="Exchange date" value="" onChange={onChange} />);
-    const input = screen.getByPlaceholderText('mm/dd/yyyy');
+    const input = screen.getByPlaceholderText('dd/mm/yyyy');
     await user.type(input, '24 Dec 2026');
     await user.tab();
     expect(onChange).toHaveBeenCalledWith('2026-12-24');
@@ -40,17 +40,59 @@ describe('DateField', () => {
   it('shows a muted hint while typing something not yet parseable, no error', async () => {
     const user = userEvent.setup();
     render(<DateField label="Exchange date" value="" onChange={vi.fn()} />);
-    await user.type(screen.getByPlaceholderText('mm/dd/yyyy'), 'hello');
+    await user.type(screen.getByPlaceholderText('dd/mm/yyyy'), 'hello');
     expect(
-      screen.getByText(/24 Dec 2026, 12\/24\/2026 and 2026-12-24 all work/),
+      screen.getByText(/24 Dec 2026, 24\/12\/2026 and 2026-12-24 all work/),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('accepts every example its own hint offers', async () => {
+    // The hint once promised "12/24/2026" while the parser read it day-first
+    // and rejected it. Read the examples off the rendered hint so copy and
+    // parser cannot drift apart again.
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <DateField label="Exchange date" value="" onChange={vi.fn()} />,
+    );
+    await user.type(screen.getByPlaceholderText('dd/mm/yyyy'), 'x');
+    const hint = screen.getByText(/all work/).textContent ?? '';
+    const examples = hint
+      .replace(/^.*—\s*/, '')
+      .replace(/\s*all work.*$/, '')
+      .split(/,\s*|\s+and\s+/);
+    expect(examples).toHaveLength(3);
+    unmount();
+
+    for (const example of examples) {
+      const onChange = vi.fn();
+      const { unmount: done } = render(
+        <DateField label="Exchange date" value="" onChange={onChange} />,
+      );
+      await user.type(screen.getByPlaceholderText('dd/mm/yyyy'), example);
+      await user.tab();
+      expect({ example, value: onChange.mock.calls.at(-1)?.[0] }).toEqual({
+        example,
+        value: '2026-12-24',
+      });
+      done();
+    }
+  });
+
+  it('reads a date that only works month-first as month-first', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<DateField label="Exchange date" value="" onChange={onChange} />);
+    await user.type(screen.getByPlaceholderText('dd/mm/yyyy'), '12/25/2026');
+    await user.tab();
+    expect(onChange).toHaveBeenCalledWith('2026-12-25');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('shows an error on commit when the text never resolves to a date', async () => {
     const user = userEvent.setup();
     render(<DateField label="Exchange date" value="" onChange={vi.fn()} />);
-    await user.type(screen.getByPlaceholderText('mm/dd/yyyy'), 'not a date');
+    await user.type(screen.getByPlaceholderText('dd/mm/yyyy'), 'not a date');
     await user.tab();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Use a format like 24 Dec 2026',
@@ -67,7 +109,7 @@ describe('DateField', () => {
         min="2026-12-24"
       />,
     );
-    const input = screen.getByPlaceholderText('mm/dd/yyyy');
+    const input = screen.getByPlaceholderText('dd/mm/yyyy');
     await user.type(input, '20 Dec 2026');
     await user.tab();
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -95,7 +137,7 @@ describe('DateField', () => {
     const day = await screen.findByRole('button', { name: /^15 /i });
     const label = day.getAttribute('aria-label')!;
     await user.click(day);
-    expect(screen.getByPlaceholderText('mm/dd/yyyy')).toHaveValue(label);
+    expect(screen.getByPlaceholderText('dd/mm/yyyy')).toHaveValue(label);
     expect(
       screen.queryByRole('button', { name: /previous month/i }),
     ).not.toBeInTheDocument();
@@ -126,11 +168,11 @@ describe('DateField', () => {
       screen.queryByRole('button', { name: /clear/i }),
     ).not.toBeInTheDocument();
 
-    await user.type(screen.getByPlaceholderText('mm/dd/yyyy'), '24 Dec 2026');
+    await user.type(screen.getByPlaceholderText('dd/mm/yyyy'), '24 Dec 2026');
     await user.tab();
     const clearBtn = await screen.findByRole('button', { name: /clear/i });
     await user.click(clearBtn);
-    expect(screen.getByPlaceholderText('mm/dd/yyyy')).toHaveValue('');
+    expect(screen.getByPlaceholderText('dd/mm/yyyy')).toHaveValue('');
     expect(
       screen.queryByRole('button', { name: /clear/i }),
     ).not.toBeInTheDocument();
@@ -145,7 +187,7 @@ describe('DateField', () => {
         disabled
       />,
     );
-    expect(screen.getByPlaceholderText('mm/dd/yyyy')).toBeDisabled();
+    expect(screen.getByPlaceholderText('dd/mm/yyyy')).toBeDisabled();
     expect(
       screen.getByRole('button', { name: /open calendar/i }),
     ).toBeDisabled();

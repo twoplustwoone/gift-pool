@@ -215,7 +215,7 @@ export function DateField({
           autoComplete="off"
           className="h-full min-w-0 flex-1 border-0 bg-transparent text-base font-medium text-foreground outline-none placeholder:text-muted-foreground sm:text-sm"
           value={text}
-          placeholder="mm/dd/yyyy"
+          placeholder="dd/mm/yyyy"
           disabled={disabled}
           required={required}
           aria-invalid={errorText ? true : undefined}
@@ -227,7 +227,7 @@ export function DateField({
             const iso = parseFlexibleDateInput(t, referenceYear);
             setTypingHint(
               !iso && t.trim()
-                ? 'Keep going — 24 Dec 2026, 12/24/2026 and 2026-12-24 all work'
+                ? 'Keep going — 24 Dec 2026, 24/12/2026 and 2026-12-24 all work'
                 : '',
             );
             if (iso) setMonth(monthOf(iso));

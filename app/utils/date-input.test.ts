@@ -25,6 +25,16 @@ describe('parseFlexibleDateInput', () => {
     expect(parseFlexibleDateInput('24/12/2026', ref)).toBe('2026-12-24');
   });
 
+  it('reads a numeric date month-first only when day-first is impossible', () => {
+    expect(parseFlexibleDateInput('12/25/2026', ref)).toBe('2026-12-25');
+    expect(parseFlexibleDateInput('12/25', ref)).toBe(`${ref}-12-25`);
+    // Still day-first whenever both readings are valid.
+    expect(parseFlexibleDateInput('12/05/2026', ref)).toBe('2026-05-12');
+    // Neither reading is a date.
+    expect(parseFlexibleDateInput('13/13/2026', ref)).toBeNull();
+    expect(parseFlexibleDateInput('12/32/2026', ref)).toBeNull();
+  });
+
   it('fills in the reference year for a partial numeric date', () => {
     expect(parseFlexibleDateInput('3/4', ref)).toBe(`${ref}-04-03`);
   });
