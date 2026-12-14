@@ -1966,7 +1966,17 @@ export async function getViewerProjection({
 
   let you: ExchangeView['you'] = null;
   if (isLive && drawnOrLater) {
-    const [assignment, inbound, participantRow] = await Promise.all([
+    // A pairing changed only if a splice retired an earlier row for this
+    // viewer. Comparing the live row's createdAt with drawnAt can't tell: the
+    // draw stamps drawnAt before it writes the rows, so every freshly drawn
+    // row is a few milliseconds "newer" than the draw itself.
+    const [
+      assignment,
+      inbound,
+      participantRow,
+      retiredOutgoing,
+      retiredInbound,
+    ] = await Promise.all([
       getOwnAssignment(exchangeId, viewerId),
       prisma.exchangeAssignment.findFirst({
         where: { exchangeId, gifteeId: viewerId, supersededAt: null },
@@ -1978,6 +1988,14 @@ export async function getViewerProjection({
         where: { exchangeId_userId: { exchangeId, userId: viewerId } },
         select: { assignmentViewedAt: true },
       }),
+      prisma.exchangeAssignment.findFirst({
+        where: { exchangeId, gifterId: viewerId, supersededAt: { not: null } },
+        select: { id: true },
+      }),
+      prisma.exchangeAssignment.findFirst({
+        where: { exchangeId, gifteeId: viewerId, supersededAt: { not: null } },
+        select: { id: true },
+      }),
     ]);
     let assignmentView: OwnAssignmentView | null = null;
     if (assignment) {
@@ -1988,10 +2006,7 @@ export async function getViewerProjection({
         canViewWishlistOf(viewerId, assignment.gifteeId),
       ]);
       assignmentView = {
-        personChangedAt:
-          exchange.drawnAt && assignment.createdAt > exchange.drawnAt
-            ? assignment.createdAt
-            : null,
+        personChangedAt: retiredOutgoing ? assignment.createdAt : null,
         id: assignment.id,
         giftee: assignment.giftee,
         giftStage: assignment.giftStage as GiftStage,
@@ -2010,10 +2025,7 @@ export async function getViewerProjection({
             outcome: (inbound.outcome as GiftOutcome | null) ?? null,
           }
         : null,
-      gifterChangedAt:
-        inbound && exchange.drawnAt && inbound.createdAt > exchange.drawnAt
-          ? inbound.createdAt
-          : null,
+      gifterChangedAt: inbound && retiredInbound ? inbound.createdAt : null,
     };
   }
 

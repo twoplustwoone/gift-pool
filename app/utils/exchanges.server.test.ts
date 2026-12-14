@@ -1541,6 +1541,48 @@ describe('leaving after the draw', () => {
     expect(row.leftAt).not.toBeNull();
   });
 
+  it('flags a changed pairing only for the two people a splice touched', async () => {
+    // Real clock, as in production: the draw stamps drawnAt before it writes
+    // the rows, so the rows always land a few milliseconds after it. That
+    // alone must not read as "your person changed".
+    const { id } = await createGroupExchange(f);
+    await optInAll(f, id, f.members);
+    await drawNames({ exchangeId: id, actorId: f.organizer.id });
+    const pairs = await prisma.exchangeAssignment.findMany({
+      where: { exchangeId: id, supersededAt: null },
+      select: { gifterId: true, gifteeId: true },
+    });
+    const changes = async (viewerId: string) => {
+      const view = await getViewerProjection({ exchangeId: id, viewerId });
+      return {
+        person: view.you?.assignment?.personChangedAt ?? null,
+        gifter: view.you?.gifterChangedAt ?? null,
+      };
+    };
+    for (const u of [f.organizer, ...f.members]) {
+      expect(await changes(u.id)).toEqual({ person: null, gifter: null });
+    }
+
+    const leaver = f.a;
+    const theirGifter = pairs.find((p) => p.gifteeId === leaver.id)!.gifterId;
+    const theirGiftee = pairs.find((p) => p.gifterId === leaver.id)!.gifteeId;
+    await leaveAfterDraw({ exchangeId: id, userId: leaver.id });
+
+    for (const u of [f.organizer, ...f.members]) {
+      if (u.id === leaver.id) continue;
+      const c = await changes(u.id);
+      expect({
+        user: u.id,
+        person: c.person !== null,
+        gifter: c.gifter !== null,
+      }).toEqual({
+        user: u.id,
+        person: u.id === theirGifter,
+        gifter: u.id === theirGiftee,
+      });
+    }
+  });
+
   it('never tells the leaver who had them', async () => {
     const { id } = await drawnWith(f.members);
     await leaveAfterDraw({ exchangeId: id, userId: f.a.id, now: NOW });
