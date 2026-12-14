@@ -29,6 +29,13 @@ vi.mock('./friends.server.ts', () => ({
   isFriendOfFriend: (...args: Array<unknown>) => isFriendOfFriend(...args),
 }));
 
+const isActiveExchangeGifterOf = vi.fn();
+
+vi.mock('./exchange-wishlist-access.server.ts', () => ({
+  isActiveExchangeGifterOf: (...args: Array<unknown>) =>
+    isActiveExchangeGifterOf(...args),
+}));
+
 vi.mock('./analytics.server.ts', () => ({
   queueLogEvent: (...args: Array<unknown>) => queueLogEvent(...args),
 }));
@@ -53,6 +60,7 @@ vi.mock('./wishlist-claims.server.ts', () => ({
 }));
 
 import {
+  loadFriendWishlistAccess,
   loadFriendWishlistPageData,
   loadOwnWishlistPageData,
 } from './wishlist-page.server.ts';
@@ -141,6 +149,8 @@ beforeEach(() => {
   wishlistPublicShareFindUnique.mockResolvedValue(null);
   getRelationshipDetails.mockReset();
   isFriendOfFriend.mockReset();
+  isActiveExchangeGifterOf.mockReset();
+  isActiveExchangeGifterOf.mockResolvedValue(false);
   queueLogEvent.mockReset();
   cleanupWishlistClaimsForOwner.mockReset();
   loadClaimStates.mockReset();
@@ -379,6 +389,36 @@ describe('loadFriendWishlistPageData', () => {
 
     expect(result).toMatchObject({ canViewWishlist: false });
     expect(isFriendOfFriend).toHaveBeenCalledWith('viewer-1', 'owner-1');
+  });
+
+  it('grants access to the person who drew the owner in a running exchange', async () => {
+    userFindFirst
+      .mockResolvedValueOnce(createOwnerSummary())
+      .mockResolvedValueOnce(createWishlistDetails());
+    getRelationshipDetails.mockResolvedValueOnce({ state: 'NONE' });
+    isActiveExchangeGifterOf.mockResolvedValueOnce(true);
+
+    const result = await loadFriendWishlistPageData({
+      includeAnalytics: false,
+      username: 'alex',
+      viewerId: 'viewer-1',
+    });
+
+    expect(result).toMatchObject({ canViewWishlist: true });
+    expect(isActiveExchangeGifterOf).toHaveBeenCalledWith(
+      'viewer-1',
+      'owner-1',
+    );
+  });
+
+  it('applies the exchange grant to the prefetched access check too', async () => {
+    userFindFirst.mockResolvedValueOnce(createOwnerSummary());
+    getRelationshipDetails.mockResolvedValueOnce({ state: 'NONE' });
+    isActiveExchangeGifterOf.mockResolvedValueOnce(true);
+
+    await expect(
+      loadFriendWishlistAccess({ username: 'alex', viewerId: 'viewer-1' }),
+    ).resolves.toMatchObject({ canViewWishlist: true });
   });
 
   it('logs a server analytics event for friend views when enabled', async () => {

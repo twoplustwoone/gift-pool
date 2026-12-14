@@ -3,6 +3,7 @@ import { type WishlistUser } from '#app/components/wishlist';
 import { queueLogEvent } from './analytics.server.ts';
 import { getActiveAnnouncement } from './announcements.server.ts';
 import { prisma } from './db.server.ts';
+import { isActiveExchangeGifterOf } from './exchange-wishlist-access.server.ts';
 import { getRelationshipDetails, isFriendOfFriend } from './friends.server.ts';
 import { loadClaimStates } from './wishlist-claims.server.ts';
 import { cleanupWishlistClaimsForOwner } from './wishlist.server.ts';
@@ -154,6 +155,31 @@ function buildRelationship(
   };
 }
 
+// The visibility rule for another person's wishlist page, given the
+// relationship the page has already loaded. Mirrors `canViewWishlistOf` in
+// friends.server.ts, which can't be called here without re-reading the
+// relationship, and includes the exchange-gifter grant: whoever drew the owner
+// in a running exchange sees their wishlist without being their friend.
+async function canViewFriendWishlist({
+  viewerId,
+  owner,
+  relationshipState,
+}: {
+  viewerId: string;
+  owner: { id: string; wishlistVisibility: string };
+  relationshipState: string;
+}): Promise<boolean> {
+  if (owner.wishlistVisibility === 'EVERYONE') return true;
+  if (relationshipState === 'FRIENDS') return true;
+  if (
+    owner.wishlistVisibility === 'FRIENDS_OF_FRIENDS' &&
+    (await isFriendOfFriend(viewerId, owner.id))
+  ) {
+    return true;
+  }
+  return isActiveExchangeGifterOf(viewerId, owner.id);
+}
+
 export async function loadFriendWishlistAccess({
   viewerId,
   username,
@@ -175,16 +201,11 @@ export async function loadFriendWishlistAccess({
   );
   const relationship = buildRelationship(relationshipDetails);
 
-  let canViewWishlist: boolean;
-  if (wishlistOwner.wishlistVisibility === 'EVERYONE') {
-    canViewWishlist = true;
-  } else if (wishlistOwner.wishlistVisibility === 'FRIENDS_OF_FRIENDS') {
-    canViewWishlist =
-      relationship.state === 'FRIENDS' ||
-      (await isFriendOfFriend(viewerId, wishlistOwner.id));
-  } else {
-    canViewWishlist = relationship.state === 'FRIENDS';
-  }
+  const canViewWishlist = await canViewFriendWishlist({
+    viewerId,
+    owner: wishlistOwner,
+    relationshipState: relationship.state,
+  });
 
   return {
     canViewWishlist,
@@ -340,16 +361,11 @@ export async function loadFriendWishlistPageData({
   );
   const relationship = buildRelationship(relationshipDetails);
 
-  let canViewWishlist: boolean;
-  if (wishlistOwner.wishlistVisibility === 'EVERYONE') {
-    canViewWishlist = true;
-  } else if (wishlistOwner.wishlistVisibility === 'FRIENDS_OF_FRIENDS') {
-    canViewWishlist =
-      relationship.state === 'FRIENDS' ||
-      (await isFriendOfFriend(viewerId, wishlistOwner.id));
-  } else {
-    canViewWishlist = relationship.state === 'FRIENDS';
-  }
+  const canViewWishlist = await canViewFriendWishlist({
+    viewerId,
+    owner: wishlistOwner,
+    relationshipState: relationship.state,
+  });
 
   const userSummary = {
     id: wishlistOwner.id,

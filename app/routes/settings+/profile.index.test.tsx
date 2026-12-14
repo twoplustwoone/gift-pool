@@ -148,7 +148,7 @@ describe('<SettingsProfileHub />', () => {
     expect(birthday.value).toBe('1992-05-26');
     expect(birthday.type).toBe('hidden');
     expect(
-      container.querySelector('input[placeholder="mm/dd/yyyy"]'),
+      container.querySelector('input[placeholder="dd/mm/yyyy"]'),
     ).toHaveValue('26 May 1992');
   });
 

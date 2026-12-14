@@ -1,5 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { prisma } from './db.server.ts';
+import {
+  activeExchangeGifterOfWhere,
+  isActiveExchangeGifterOf,
+} from './exchange-wishlist-access.server.ts';
 import { usersShareAGroupOrAreFriendsByIds } from './groups.server.ts';
 import { queueWishlistClaimTransferredNotification } from './pool.server.ts';
 import { releaseSoloClaimsMatching } from './wishlist-claims.server.ts';
@@ -38,6 +42,10 @@ export async function cleanupWishlistClaimsForOwner(ownerId: string) {
             },
           },
         },
+        // Someone who drew the owner in a running exchange can claim from
+        // their wishlist without being a friend or in a shared group; their
+        // claim must survive the owner opening their own page.
+        { claimedByUser: activeExchangeGifterOfWhere(ownerId) },
       ],
     },
   });
@@ -59,10 +67,15 @@ export async function usersShareWishlistAccess({
   viewerId: string;
   ownerId: string;
 }) {
-  return usersShareAGroupOrAreFriendsByIds({
-    userId: viewerId,
-    otherUserId: ownerId,
-  });
+  if (
+    await usersShareAGroupOrAreFriendsByIds({
+      userId: viewerId,
+      otherUserId: ownerId,
+    })
+  ) {
+    return true;
+  }
+  return isActiveExchangeGifterOf(viewerId, ownerId);
 }
 
 export function generatePublicShareToken() {
