@@ -4,7 +4,69 @@
 import { describe, expect, it, vi } from 'vitest';
 import { prisma } from '#app/utils/db.server.ts';
 import { createUser } from '#tests/db-utils.ts';
-import { cleanupWishlistClaimsForOwner } from './wishlist.server.ts';
+import {
+  cleanupWishlistClaimsForOwner,
+  usersShareWishlistAccess,
+} from './wishlist.server.ts';
+
+// A drawn exchange in which `gifter` drew `owner`. The two share no
+// friendship and no group, as in a standalone exchange joined by link.
+async function drawnExchange(
+  gifterId: string,
+  ownerId: string,
+  status = 'DRAWN',
+) {
+  return prisma.exchange.create({
+    data: {
+      title: 'Standalone exchange',
+      eventDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      organizerId: gifterId,
+      status,
+      drawnAt: new Date(),
+      assignments: { create: { gifterId, gifteeId: ownerId } },
+    },
+  });
+}
+
+describe('usersShareWishlistAccess', () => {
+  it('lets the person who drew the owner in a running exchange in, and only while it runs', async () => {
+    const owner = await prisma.user.create({ data: createUser() });
+    const gifter = await prisma.user.create({ data: createUser() });
+    const stranger = await prisma.user.create({ data: createUser() });
+    const exchange = await drawnExchange(gifter.id, owner.id);
+
+    expect(
+      await usersShareWishlistAccess({
+        viewerId: gifter.id,
+        ownerId: owner.id,
+      }),
+    ).toBe(true);
+    // The grant is one-way and personal.
+    expect(
+      await usersShareWishlistAccess({
+        viewerId: owner.id,
+        ownerId: gifter.id,
+      }),
+    ).toBe(false);
+    expect(
+      await usersShareWishlistAccess({
+        viewerId: stranger.id,
+        ownerId: owner.id,
+      }),
+    ).toBe(false);
+
+    await prisma.exchange.update({
+      where: { id: exchange.id },
+      data: { status: 'REVEALED' },
+    });
+    expect(
+      await usersShareWishlistAccess({
+        viewerId: gifter.id,
+        ownerId: owner.id,
+      }),
+    ).toBe(false);
+  });
+});
 
 describe('cleanupWishlistClaimsForOwner', () => {
   it('does not delete a pool-held claim, even though the pool has no claimedByUser relation', async () => {
@@ -60,6 +122,53 @@ describe('cleanupWishlistClaimsForOwner', () => {
       where: { id: claim.id },
     });
     expect(stillExists).toBeNull();
+  });
+
+  it("keeps a claim held by the owner's gifter in a running exchange", async () => {
+    const owner = await prisma.user.create({ data: createUser() });
+    const gifter = await prisma.user.create({ data: createUser() });
+    await drawnExchange(gifter.id, owner.id);
+    const item = await prisma.wishlistItem.create({
+      data: {
+        ownerId: owner.id,
+        title: 'Espresso machine',
+        sortOrder: 0,
+        type: 'text',
+      },
+    });
+    const claim = await prisma.wishlistClaim.create({
+      data: { wishlistItemId: item.id, claimedByUserId: gifter.id },
+    });
+
+    // Runs whenever the owner opens their own wishlist.
+    await cleanupWishlistClaimsForOwner(owner.id);
+
+    expect(
+      await prisma.wishlistClaim.findUnique({ where: { id: claim.id } }),
+    ).not.toBeNull();
+  });
+
+  it('releases that claim once the exchange is over and the access with it', async () => {
+    const owner = await prisma.user.create({ data: createUser() });
+    const gifter = await prisma.user.create({ data: createUser() });
+    await drawnExchange(gifter.id, owner.id, 'CANCELLED');
+    const item = await prisma.wishlistItem.create({
+      data: {
+        ownerId: owner.id,
+        title: 'Espresso machine',
+        sortOrder: 0,
+        type: 'text',
+      },
+    });
+    const claim = await prisma.wishlistClaim.create({
+      data: { wishlistItemId: item.id, claimedByUserId: gifter.id },
+    });
+
+    await cleanupWishlistClaimsForOwner(owner.id);
+
+    expect(
+      await prisma.wishlistClaim.findUnique({ where: { id: claim.id } }),
+    ).toBeNull();
   });
 
   it('settles a released solo claim onto a decided pool waiting behind it, instead of bare-deleting it', async () => {
