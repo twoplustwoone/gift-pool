@@ -86,6 +86,19 @@ function fullYear(twoOrFourDigit: number): number {
   return twoOrFourDigit < 100 ? 2000 + twoOrFourDigit : twoOrFourDigit;
 }
 
+// Day first. When the second number can't be a month ("12/25/2026"), the
+// only reading is month-first, so take it rather than reject it.
+function parseNumericDate(
+  first: number,
+  second: number,
+  year: number,
+): string | null {
+  if (second > 12 && first <= 12) {
+    return makeDateInput(year, first - 1, second);
+  }
+  return makeDateInput(year, second - 1, first);
+}
+
 // Free-text date entry, tried in order. Accepts the app's own "24 Dec 2026"
 // output, plain ISO, and common typed shorthands. Ambiguous slash/dash
 // numeric dates ("3/4") resolve day-before-month, matching how the app
@@ -105,15 +118,11 @@ export function parseFlexibleDateInput(
 
   m = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$/.exec(s);
   if (m) {
-    const year = m[3] ? fullYear(Number(m[3])) : referenceYear;
-    const first = Number(m[1]);
-    const second = Number(m[2]);
-    // Day first. When the second number can't be a month ("12/25/2026"),
-    // the only reading is month-first, so take it rather than reject it.
-    if (second > 12 && first <= 12) {
-      return makeDateInput(year, first - 1, second);
-    }
-    return makeDateInput(year, second - 1, first);
+    return parseNumericDate(
+      Number(m[1]),
+      Number(m[2]),
+      m[3] ? fullYear(Number(m[3])) : referenceYear,
+    );
   }
 
   m = /^(\d{1,2}) ?([A-Za-z]{3,})\.?,? ?(\d{2,4})?$/.exec(s);
