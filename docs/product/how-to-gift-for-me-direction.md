@@ -60,8 +60,37 @@ friend. The friend was asked for a messy five-minute "how to gift for me", not a
 9. **Bring it back when it's useful.** Surface the page ahead of an occasion, when the
    giver needs it.
 
-Visual idea to explore: loose floating bubbles that you tap open or bring together. It
-would need a plain, readable, accessible equivalent.
+## Proposed structure: Inspiration, List, Avoid
+
+This came from the same friend after they were told what their page was for. It is one
+person's design suggestion, so it counts differently from the page they wrote beforehand.
+
+**What they asked for**
+
+- **Inspiration** opens first on someone's profile: an Instagram-like grid of square
+  pictures, up to about 99. Vibes, aesthetics and general likes, not specific products.
+- **List** is second: today's wishlist, with links, prices and the nitty-gritty.
+- **Avoid** is third: a free paragraph for "absolutely do not give me this".
+- **Prompts only the owner sees**, to help them think and to keep product screenshots out
+  of the grid.
+- **Quick by default.** Some people will want to customize how their page looks. Others want
+  it fast and hands-off.
+- **Uploads that don't get rejected.** People save a picture from Pinterest, hit a size or
+  format limit, and quit. They won't go and convert a file.
+
+**Our proposed adjustments**
+
+- Leave room for words: optional captions, and tiles that are only text. "I like this, but
+  not in the form of that" can't be a photo, and some people think in rules and jokes.
+- Keep the Avoid tab, but also show the most important limits at the top of the page. A
+  rushed giver may never open a third tab.
+- Never show empty slots. Nine pictures should look finished.
+- Start with little customization. Choosing and arranging pictures already makes it personal.
+- The app fixes the picture, not the person. Resize and convert automatically, and support
+  adding several at once and pasting a link.
+
+The grid replaces an earlier idea of floating bubbles, because people already know how a
+grid works.
 
 ## What it would change in the vision spine
 
@@ -84,6 +113,11 @@ would need a plain, readable, accessible equivalent.
 - Birthday reminders run through the occasion-reminder sweep, a natural place to surface
   the page. They do not include notes or saved ideas today.
 - Exchanges are a strong first use, since people can draw someone they barely know.
+- Wishlist photos over 10MB are rejected before upload, although the server shrinks every
+  picture to 800px. The prebuilt `sharp` library can't read HEIC, the iPhone's default photo
+  format. Phones often convert to JPEG on upload, so how often this fails is untested.
+- Uploaded pictures are stored in the SQLite database. A grid per person would add many more,
+  so check storage and replication cost before choosing a limit.
 
 ## Still unproven
 
@@ -91,6 +125,8 @@ would need a plain, readable, accessible equivalent.
 - Whether people other than these two enjoy writing one.
 - Whether it works between people who don't know each other well.
 - Whether anyone returns to update it.
+- Whether a picture grid is as fun to make as the written page was, and whether it gives a
+  giver ideas the words didn't.
 - Who can see a page. Preferences can reveal more than a wishlist does.
 - How a page avoids confusing givers when its own lines conflict, such as "I love these"
   next to "I have no room for more things".
@@ -102,7 +138,10 @@ would need a plain, readable, accessible equivalent.
 2. Collect two or three more pages, including one in Spanish and one from someone the
    founder doesn't know well.
 3. For each page, write down the first gift idea it prompts, or what was missing.
-4. If it still holds up, write the Claude Design brief from the real answers, then decide
+4. Test the grid without building it: the founder and the friend each put nine pictures, no
+   products, in a shared album. Note how long it took, whether it was fun, and whether it
+   prompted a gift idea.
+5. If it still holds up, write the Claude Design brief from the real answers, then decide
    whether to amend the vision spine.
 
 Written answers belong to the people who wrote them. Don't commit them to this repository.
