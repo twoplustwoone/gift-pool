@@ -51,14 +51,16 @@ friend. The friend was asked for a messy five-minute "how to gift for me", not a
 4. **Tiny is finished.** Three lines should look complete. No completion meter.
 5. **Win the first minute.** One playful question, or a friend's page to read first, then
    stay out of the way.
-6. **The app doesn't connect the pieces.** Combining two of them into a gift is the
+6. **Seamless everywhere.** If something can go wrong, the app handles it instead of handing
+   the person a chore. Judge every step by whether someone would quit there.
+7. **The app doesn't connect the pieces.** Combining two of them into a gift is the
    giver's part.
-7. **Hard limits are always visible.** Safety limits, such as allergies or things harmful
+8. **Hard limits are always visible.** Safety limits, such as allergies or things harmful
    to pets, are never hidden behind an interaction or mixed in with matters of taste.
-8. **The page comes first, the wishlist second.** The wishlist stays as the "if you're
+9. **The page comes first, the wishlist second.** The wishlist stays as the "if you're
    stuck" fallback.
-9. **Bring it back when it's useful.** Surface the page ahead of an occasion, when the
-   giver needs it.
+10. **Bring it back when it's useful.** Surface the page ahead of an occasion, when the
+    giver needs it.
 
 ## Proposed structure: Inspiration, List, Avoid
 
@@ -75,8 +77,9 @@ person's design suggestion, so it counts differently from the page they wrote be
   of the grid.
 - **Quick by default.** Some people will want to customize how their page looks. Others want
   it fast and hands-off.
-- **Uploads that don't get rejected.** People save a picture from Pinterest, hit a size or
-  format limit, and quit. They won't go and convert a file.
+- **A seamless experience throughout.** When something gets in the way, people don't work
+  around it, they quit. Their example was a site rejecting a picture for its size or format,
+  but the point applies to every step.
 
 **Our proposed adjustments**
 
@@ -86,8 +89,6 @@ person's design suggestion, so it counts differently from the page they wrote be
   rushed giver may never open a third tab.
 - Never show empty slots. Nine pictures should look finished.
 - Start with little customization. Choosing and arranging pictures already makes it personal.
-- The app fixes the picture, not the person. Resize and convert automatically, and support
-  adding several at once and pasting a link.
 
 The grid replaces an earlier idea of floating bubbles, because people already know how a
 grid works.
