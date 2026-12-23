@@ -2,7 +2,7 @@
 
 Status: Exploring. Not a decision, not a spec, nothing here is scheduled.
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 Companion to `giftpool-vision-spine.md`, which remains the settled direction until this
 is accepted. The conflicts between the two are listed below on purpose.
@@ -30,18 +30,43 @@ The gift is the reason to open up. Being known, and getting closer, is the point
 
 ## What we've learned so far
 
-Evidence is two pages written as plain messages: the founder's own, and one from a
-friend. The friend was asked for a messy five-minute "how to gift for me", not a wishlist.
+Evidence is six pages written as plain messages: the founder's own and five from friends,
+two of those in Spanish. Friends were asked for a messy five-minute "how to gift for me",
+not a wishlist. All of them know the founder, so this shows how a close circle behaves and
+nothing about strangers.
 
-- **Starting was hard, continuing was not.** The friend said it began as homework because
-  they weren't sure how to go about it, then they couldn't stop, and it was fun.
-- **Reading it helped the giver.** The founder said it confirmed some hunches and exposed
-  gaps that weren't at the front of their mind. They are also the person who most
+**About the idea**
+
+- **A category plus someone's choice beats a link.** One friend had once asked for a kind of
+  book, not a title. A relative picked the exact one, and it now reminds them of that
+  relative whenever they see it. They said a link would have meant much less.
+- **Wishlists can feel bad to write, too.** The same friend finds asking for specific things
+  bossy, and said this felt less demanding.
+- **Writing it can be fun.** Both friends who were asked said so. One began by finding it
+  homework, then couldn't stop. The other valued what it made them notice
+  about themselves. They also wrote the two longest pages, and the other three haven't been asked.
+- **It can bring people together.** One friend wrote theirs with someone who knows them
+  well, who thought of a "no" they had missed.
+- **Reading it helped the giver.** The founder said one page confirmed some hunches and
+  exposed gaps that weren't at the front of their mind. They are also the person who most
   wants this to work, so this counts for less than a neutral reader's reaction.
-- **The two pages had different shapes.** One was rules, stories and exceptions. The other
-  was a world: moods, films, creatures, textures, places.
+
+**About the shape of a page**
+
+- **Space and clutter came up in five of the six.** It was the strongest shared pattern: no
+  room, too many already, or nothing that is only decorative.
+- **Not everyone wants to be surprised.** One person is particular about what they buy and
+  prefers the wishlist unless the giver is very sure.
+- **Only one page described a look.** It was a world of moods, films, creatures and textures.
+  The others were interests, rules, reasons and exceptions.
+- **Practical limits belong here.** Shipping, travel distance and having no space of one's
+  own aren't taste, but ignoring them spoils a gift.
+- **Gestures can be exempt.** One person who doesn't want decorative things still welcomes
+  something symbolic, because it is a gesture and not decoration.
+- **Length varies a lot.** The shortest was a few lines from someone who said they didn't
+  have much to say, and it still told a giver what to avoid.
 - **The same thing can mean opposite things.** One writer saw a niche gift card as
-  permission to spend without guilt. The other saw gift cards as a sign of not being known.
+  permission to spend without guilt. Another saw gift cards as a sign of not being known.
 
 ## Principles for a future design
 
@@ -57,15 +82,26 @@ friend. The friend was asked for a messy five-minute "how to gift for me", not a
    giver's part.
 8. **Hard limits are always visible.** Safety limits, such as allergies or things harmful
    to pets, are never hidden behind an interaction or mixed in with matters of taste.
-9. **The page comes first, the wishlist second.** The wishlist stays as the "if you're
-   stuck" fallback.
+9. **The owner decides how much freedom the giver has.** For some people the wishlist is
+   the fallback. For others it is the answer. Say which one at the top of the page.
 10. **Bring it back when it's useful.** Surface the page ahead of an occasion, when the
     giver needs it.
 
-## Proposed structure: Inspiration, List, Avoid
+## Proposed structure
 
-This came from the same friend after they were told what their page was for. It is one
-person's design suggestion, so it counts differently from the page they wrote beforehand.
+Current recommendation, for the design to test:
+
+1. One line on how much freedom the giver has, from "surprise me" to "stick to my list".
+2. Anything a giver must know: safety and practical limits.
+3. What they love and what they don't want, in their own words, with reasons.
+4. Pictures, for people who want them.
+5. The wishlist.
+
+### Alternative: Inspiration, List, Avoid
+
+This came from a friend after they were told what their page was for. It is one person's
+design suggestion, so it counts differently from the page they wrote beforehand. Theirs was
+also the only page that described a look, so opening on a picture grid may suit few others.
 
 **What they asked for**
 
@@ -87,7 +123,7 @@ person's design suggestion, so it counts differently from the page they wrote be
   not in the form of that" can't be a photo, and some people think in rules and jokes.
 - Keep the Avoid tab, but also show the most important limits at the top of the page. A
   rushed giver may never open a third tab.
-- Never show empty slots. Nine pictures should look finished.
+- Never show empty slots. Nine pictures should look finished, and so should none.
 - Start with little customization. Choosing and arranging pictures already makes it personal.
 
 The grid replaces an earlier idea of floating bubbles, because people already know how a
@@ -123,7 +159,7 @@ grid works.
 ## Still unproven
 
 - Whether reading a page brings people closer, or is only useful for shopping.
-- Whether people other than these two enjoy writing one.
+- Whether the people who wrote the shorter pages enjoyed it.
 - Whether it works between people who don't know each other well.
 - Whether anyone returns to update it.
 - Whether a picture grid is as fun to make as the written page was, and whether it gives a
@@ -134,15 +170,15 @@ grid works.
 
 ## Next steps
 
-1. Have the friend read the founder's page. Curiosity, teasing or "I didn't know that" is a
-   good sign. A polite "nice" is not.
-2. Collect two or three more pages, including one in Spanish and one from someone the
-   founder doesn't know well.
+1. Take the brief to Claude Design, comparing the recommended structure with the
+   three-tab alternative.
+2. Ask the three remaining friends whether writing theirs was fun or felt like homework.
 3. For each page, write down the first gift idea it prompts, or what was missing.
-4. Test the grid without building it: the founder and the friend each put nine pictures, no
-   products, in a shared album. Note how long it took, whether it was fun, and whether it
-   prompted a gift idea.
-5. If it still holds up, write the Claude Design brief from the real answers, then decide
-   whether to amend the vision spine.
+4. Have friends read each other's pages, with permission. Curiosity, teasing or "I didn't
+   know that" is a good sign. A polite "nice" is not.
+5. Test pictures without building anything: the founder and a friend each put nine
+   pictures, no products, in a shared album. Note how long it took, whether it was fun, and
+   whether it prompted a gift idea.
+6. Audit the returned design, then decide whether to amend the vision spine before building.
 
 Written answers belong to the people who wrote them. Don't commit them to this repository.
