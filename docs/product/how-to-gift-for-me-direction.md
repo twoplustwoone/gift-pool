@@ -129,6 +129,16 @@ also the only page that described a look, so opening on a picture grid may suit 
 The grid replaces an earlier idea of floating bubbles, because people already know how a
 grid works.
 
+## Who can see a page
+
+Decided 2026-12-23: the same people who can see the owner's wishlist. Because a page can
+reveal more than a wishlist does, a separate optional setting to restrict it further is a
+possible later addition. It could only narrow the audience, never widen it.
+
+Still to settle: whether a wishlist's public share link should include the page (the current
+assumption is no), and whether someone who drew the owner in an exchange would still see a
+page the owner has restricted.
+
 ## What it would change in the vision spine
 
 - **Definition.** The current one-liner is about coordinating without spoiling the surprise
@@ -164,7 +174,6 @@ grid works.
 - Whether anyone returns to update it.
 - Whether a picture grid is as fun to make as the written page was, and whether it gives a
   giver ideas the words didn't.
-- Who can see a page. Preferences can reveal more than a wishlist does.
 - How a page avoids confusing givers when its own lines conflict, such as "I love these"
   next to "I have no room for more things".
 
