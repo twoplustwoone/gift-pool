@@ -2,11 +2,11 @@ import { type Password, type User } from '@prisma/client';
 import * as Sentry from '@sentry/react-router';
 import bcrypt from 'bcryptjs';
 import { redirect } from 'react-router';
-import { safeRedirect } from 'remix-utils/safe-redirect';
 import { prisma } from './db.server.ts';
 import { LEGAL_DOCUMENT_TYPE } from './legal.ts';
 import { combineHeaders } from './misc.tsx';
 import { getRoutePath } from './route-url.ts';
+import { safeRedirectPath } from './safe-redirect.server.ts';
 import { authSessionStorage } from './session.server.ts';
 
 export const SESSION_EXPIRATION_TIME = 1000 * 60 * 60 * 24 * 30;
@@ -179,7 +179,7 @@ export async function logout(
     // learn more about PrismaPromise: https://www.prisma.io/docs/orm/reference/prisma-client-reference#prismapromise-behavior
     prisma.session.deleteMany({ where: { id: sessionId } }).catch(() => {});
   }
-  throw redirect(safeRedirect(redirectTo), {
+  throw redirect(safeRedirectPath(redirectTo), {
     ...responseInit,
     headers: combineHeaders(
       { 'set-cookie': await authSessionStorage.destroySession(authSession) },
