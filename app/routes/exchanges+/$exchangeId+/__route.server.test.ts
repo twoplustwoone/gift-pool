@@ -6,7 +6,7 @@
 // exchanges.server.test.ts cover the domain rules; these cover what a browser
 // actually gets back — and, above all, that every denial is the same 404.
 import { type AppLoadContext } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSessionExpirationDate } from '#app/utils/auth.server.ts';
 import { prisma } from '#app/utils/db.server.ts';
 import { EXCHANGE_INTENT } from '#app/utils/exchange-intents.ts';
@@ -134,7 +134,14 @@ async function settle(promise: Promise<unknown>) {
 
 let f: Awaited<ReturnType<typeof fixture>>;
 beforeEach(async () => {
+  // The route reads the real clock, so without this the pre-reveal cases
+  // start failing once EVENT has passed. Only Date: Prisma needs real timers.
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
   f = await fixture();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('exchange page loader', () => {
