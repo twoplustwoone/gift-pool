@@ -4,6 +4,7 @@ import { HydratedRouter } from 'react-router/dom';
 import { reloadOnceForChunkError } from './utils/chunk-error.client.ts';
 import { recordHydrationSnapshotOnRouterCreation } from './utils/hydration-diagnostics.ts';
 import { NonceProvider } from './utils/nonce-provider.ts';
+import { reloadIfDocumentMismatched } from './utils/restored-document.client.ts';
 import { createRootErrorReporter } from './utils/root-error-reporter.ts';
 import { NOTIFICATIONS_REFRESH_EVENT } from './utils/web-push.client.ts';
 
@@ -42,20 +43,22 @@ function getCspNonceFromMeta() {
   return el?.getAttribute('content') ?? '';
 }
 
-recordHydrationSnapshotOnRouterCreation();
+if (!reloadIfDocumentMismatched()) {
+  recordHydrationSnapshotOnRouterCreation();
 
-startTransition(() => {
-  const nonce = getCspNonceFromMeta();
-  hydrateRoot(
-    document,
-    <NonceProvider value={nonce}>
-      <HydratedRouter />
-    </NonceProvider>,
-    sentryEnabled
-      ? {
-          onUncaughtError: rootErrors.onRootError,
-          onRecoverableError: rootErrors.onRootError,
-        }
-      : undefined,
-  );
-});
+  startTransition(() => {
+    const nonce = getCspNonceFromMeta();
+    hydrateRoot(
+      document,
+      <NonceProvider value={nonce}>
+        <HydratedRouter />
+      </NonceProvider>,
+      sentryEnabled
+        ? {
+            onUncaughtError: rootErrors.onRootError,
+            onRecoverableError: rootErrors.onRootError,
+          }
+        : undefined,
+    );
+  });
+}
