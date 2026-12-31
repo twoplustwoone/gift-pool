@@ -262,6 +262,7 @@ const Document = ({
   env?: Record<string, string | undefined>;
   showPaletteSwitcher?: boolean;
 }) => {
+  const { pathname } = useLocation();
   return (
     // `h-full overflow-hidden` on BOTH html and body, and no viewport units
     // anywhere in the shell. `min-h-screen` (100vh) used to make the document
@@ -280,6 +281,8 @@ const Document = ({
           content="width=device-width,initial-scale=1,viewport-fit=cover"
         />
         <meta name="csp-nonce" content={nonce} />
+        {/* Read by restored-document.client.ts before hydration. */}
+        <meta name="rendered-path" content={pathname} />
         <Links />
         {showPaletteSwitcher ? (
           <script
