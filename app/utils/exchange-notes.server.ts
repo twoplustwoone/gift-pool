@@ -935,12 +935,24 @@ export async function runNoteDeliverySweep({
     },
     data: { deliveredAt: now },
   });
+  // Ask which ones this sweep really delivered. A recipient can turn written
+  // hints off between the read and the write above, and must not be told about
+  // a hint that never arrived.
+  const delivered = new Set(
+    (
+      await prisma.exchangeNote.findMany({
+        where: { id: { in: due.map((d) => d.id) }, deliveredAt: now },
+        select: { id: true },
+      })
+    ).map((n) => n.id),
+  );
 
   // One notification per person per thread per morning. Told only after the
   // delivery has committed, and fire-and-forget: a fan-out failure must not
   // turn a delivered batch into an undelivered one.
   const batches = new Map<string, DeliveredNoteBatch>();
   for (const note of due) {
+    if (!delivered.has(note.id)) continue;
     const toGiftee = note.direction === NOTE_DIRECTION.TO_GIFTEE;
     const recipientId = toGiftee ? note.thread.gifteeId : note.thread.gifterId;
     const thread = toGiftee ? 'FROM_YOUR_GIFTER' : 'FROM_YOUR_PERSON';

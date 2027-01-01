@@ -29,6 +29,7 @@ import {
   setHintHidden,
   setWrittenHintsAccepted,
 } from './exchange-notes.server.ts';
+import { queueExchangeNotesDelivered } from './exchange-notifications.server.ts';
 import {
   createExchange,
   drawNames,
@@ -542,6 +543,38 @@ describe('written hints', () => {
     expect(
       (await threadsOf(recipient)).fromYourGifter.map((n) => n.text),
     ).toEqual(["I've got your gift.", 'A second try.']);
+  });
+
+  it('sends no alert for a hint stopped while the sweep was running', async () => {
+    await sendHint(f.a.id);
+    await sendHint(gifteeOf(f, f.a.id), 'For somebody else.');
+    const recipient = gifteeOf(f, f.a.id);
+    vi.mocked(queueExchangeNotesDelivered).mockClear();
+
+    // The recipient turns hints off after the sweep has read what is due and
+    // before it marks anything delivered.
+    // Swapped by hand: restoring a `vi.spyOn` on a Prisma delegate, which is a
+    // Proxy, breaks the method for the tests after this one.
+    const notes = prisma.exchangeNote as { updateMany: unknown };
+    const original = prisma.exchangeNote.updateMany;
+    notes.updateMany = async (args: Parameters<typeof original>[0]) => {
+      await setWrittenHintsAccepted({
+        exchangeId: f.id,
+        viewerId: recipient,
+        accepted: false,
+      });
+      return original(args);
+    };
+    const { delivered } = await runNoteDeliverySweep({ now: MORNING }).finally(
+      () => {
+        notes.updateMany = original;
+      },
+    );
+
+    expect(delivered).toBe(1);
+    const [batches] = vi.mocked(queueExchangeNotesDelivered).mock.calls[0]!;
+    expect(batches).toHaveLength(1);
+    expect(batches[0]!.recipientId).not.toBe(recipient);
   });
 
   it("leaves everyone else's hints alone when one person turns them off", async () => {
