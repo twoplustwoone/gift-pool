@@ -15,6 +15,17 @@ type AffiliateNetwork = {
 // an extra outbound request per click.)
 const AMAZON_HOST = /(^|\.)amazon\.[a-z]{2,3}(\.[a-z]{2})?$/i;
 
+// Etsy localises by path (etsy.com/uk/listing/…), never by country TLD, so
+// this stays a single host unlike the Amazon pattern above.
+const ETSY_HOST = /(^|\.)etsy\.com$/i;
+
+// Etsy's advertiser id in Awin's catalogue. Advertiser ids are the same for
+// every publisher, so this is a constant rather than a per-deployment env var.
+// The value itself came from third-party documentation, not from Awin: confirm
+// it in the Awin dashboard before ETSY_AWIN_AFFILIATE_ID is ever set, because
+// a wrong id still produces a working redirect that earns nothing.
+const ETSY_AWIN_MERCHANT_ID = '6220';
+
 const networks: AffiliateNetwork[] = [
   {
     name: 'amazon',
@@ -25,6 +36,24 @@ const networks: AffiliateNetwork[] = [
       // pasted URL never wins over ours.
       url.searchParams.set('tag', process.env.AMAZON_AFFILIATE_TAG!);
       return url;
+    },
+  },
+  {
+    name: 'etsy',
+    enabled: () => Boolean(process.env.ETSY_AWIN_AFFILIATE_ID),
+    matches: (url) => ETSY_HOST.test(url.hostname),
+    rewrite: (url) => {
+      // Awin carries the destination in a `ued` param, so this builds a fresh
+      // deeplink rather than editing the product URL. URLSearchParams owns the
+      // escaping; concatenating an encoded string loses nested query params.
+      const deeplink = new URL('https://www.awin1.com/cread.php');
+      deeplink.searchParams.set('awinmid', ETSY_AWIN_MERCHANT_ID);
+      deeplink.searchParams.set(
+        'awinaffid',
+        process.env.ETSY_AWIN_AFFILIATE_ID!,
+      );
+      deeplink.searchParams.set('ued', url.toString());
+      return deeplink;
     },
   },
   // Future networks (e.g. Sovrn/Skimlinks wrapper redirects) slot in here.

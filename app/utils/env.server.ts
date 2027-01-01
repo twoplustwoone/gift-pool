@@ -19,6 +19,11 @@ const schema = z.object({
   // Optional: Amazon Associates tracking ID (e.g. "giftpool-20"). When unset,
   // /out redirects pass product links through untagged.
   AMAZON_AFFILIATE_TAG: z.string().optional(),
+  // Optional: Awin publisher ID for Etsy's affiliate programme. When unset,
+  // /out redirects pass Etsy links through untagged. The network is in the
+  // name on purpose, because Etsy has been reported to be moving to Rakuten
+  // and a future ETSY_RAKUTEN_* credential must not collide with this one.
+  ETSY_AWIN_AFFILIATE_ID: z.string().optional(),
   // Optional: enables the Claude Haiku fallback for product-page metadata
   // extraction. When unset, enrichment is structured-data only.
   ANTHROPIC_API_KEY: z.string().optional(),
