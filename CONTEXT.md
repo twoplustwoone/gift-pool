@@ -88,9 +88,14 @@ _Avoid:_ "Santa", "target", "your person's wishlist".
 _Avoid:_ "Unmask"; letting an organizer see any pairing before the Reveal.
 
 **Exchange Note**
-: A preset, two-way message between a gifter and their giftee, delivered in a morning batch. Not yet built (Phase B).
+: A two-way message between a gifter and their giftee, delivered in a morning batch. Preset in both directions, apart from a Hint.
 
 _Avoid:_ Confusing it with a Person Note, which is author-private and never delivered.
+
+**Hint**
+: An Exchange Note a gifter writes to their giftee in their own words. Unsigned until the Reveal, and for good in a "secret forever" Exchange. The giftee can hide one, or accept presets only.
+
+_Avoid:_ Calling it a clue. A clue is a true fact Gift Pool derives about the gifter; a Hint is whatever they typed, and may be a decoy.
 
 ## Notifications
 

@@ -26,6 +26,13 @@ export type ChangelogEntry = {
  */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    id: 'written-hints',
+    date: '2027-01-01',
+    title: 'Write your own hints',
+    body: 'In a gift exchange, send the person you drew a hint in your own words: a riddle, a rhyme, two truths and a lie. It arrives the next morning with no name on it. If you would rather get preset notes and clues only, turn hints off on the exchange page, or hide a single one.',
+    link: { label: 'See your exchanges', to: '/exchanges' },
+  },
+  {
     id: 'item-received-not-wanted',
     date: '2026-11-29',
     title: 'Say why an item comes off your wishlist',

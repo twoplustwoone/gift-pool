@@ -29,13 +29,13 @@ describe("What's new page", () => {
       within(items[0]!).getByRole('heading', { name: first.title }),
     ).toBeTruthy();
     expect(
-      within(items[0]!).getByText('November 29, 2026').getAttribute('datetime'),
-    ).toBe('2026-11-29');
+      within(items[0]!).getByText('January 1, 2027').getAttribute('datetime'),
+    ).toBe('2027-01-01');
     expect(
       within(items[0]!)
-        .getByRole('link', { name: 'Open your wishlist' })
+        .getByRole('link', { name: 'See your exchanges' })
         .getAttribute('href'),
-    ).toBe('/wishlist');
+    ).toBe('/exchanges');
   });
 
   it('renders an entry without a link', () => {
