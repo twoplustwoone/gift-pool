@@ -372,11 +372,14 @@ describe('drawn', () => {
               pending: false,
               mine: false,
               from: null,
+              hidden: false,
             },
           ],
           toYourPerson: [],
           remainingToday: 2,
           nextDeliveryLabel: 'tomorrow morning',
+          youAcceptWrittenHints: true,
+          personAcceptsWrittenHints: true,
         },
         clues: [
           {
@@ -399,6 +402,9 @@ describe('drawn', () => {
       screen.getByRole('button', { name: 'Send a clue' }),
     ).toBeInTheDocument();
     expect(
+      screen.getByRole('button', { name: 'Write your own' }),
+    ).toBeInTheDocument();
+    expect(
       screen.getByRole('button', { name: 'Make a guess' }),
     ).toBeInTheDocument();
   });
@@ -415,6 +421,8 @@ describe('drawn', () => {
           toYourPerson: [],
           remainingToday: 0,
           nextDeliveryLabel: 'tomorrow morning',
+          youAcceptWrittenHints: true,
+          personAcceptsWrittenHints: true,
         },
         clues: [],
         guess: null,
@@ -469,6 +477,8 @@ describe('drawn', () => {
           toYourPerson: [],
           remainingToday: 3,
           nextDeliveryLabel: 'tomorrow morning',
+          youAcceptWrittenHints: true,
+          personAcceptsWrittenHints: true,
         },
         clues: [],
         guess: null,

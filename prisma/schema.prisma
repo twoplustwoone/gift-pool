@@ -615,6 +615,9 @@ model ExchangeParticipant {
   // When the participant first opened their covered "you drew…" card. null =
   // still covered ("Later"). Set once, never cleared.
   assignmentViewedAt DateTime?
+  // Set while this participant only wants preset notes and clues from whoever
+  // has them. On the participant, not the assignment, so it outlives a splice.
+  writtenHintsOffAt  DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
@@ -691,11 +694,17 @@ model ExchangeNote {
   // the recipient doesn't know who sent it.
   senderId     String
   direction    String
+  // Valid values: NOTE | CLUE | HINT | THANKS
   kind         String
+  // The catalogue key, or WRITTEN_HINT_KEY for a HINT, which has no preset.
   presetKey    String
   renderedText String
   scheduledFor DateTime
   deliveredAt  DateTime?
+  // HINT only. On a delivered hint: the recipient put it out of sight, and the
+  // sender is never told. On an undelivered one: the recipient turned written
+  // hints off first, so it will never be delivered.
+  hiddenAt     DateTime?
 
   exchange Exchange           @relation(fields: [exchangeId], references: [id], onDelete: Cascade)
   thread   ExchangeAssignment @relation(fields: [threadId], references: [id], onDelete: Cascade)

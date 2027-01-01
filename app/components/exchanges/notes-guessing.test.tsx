@@ -22,6 +22,7 @@ const note = (overrides: Partial<NoteView> = {}): NoteView => ({
   pending: false,
   mine: false,
   from: null,
+  hidden: false,
   ...overrides,
 });
 
@@ -30,6 +31,8 @@ const threads = (overrides: Partial<NoteThreads> = {}): NoteThreads => ({
   toYourPerson: [],
   remainingToday: 3,
   nextDeliveryLabel: 'tomorrow morning',
+  youAcceptWrittenHints: true,
+  personAcceptsWrittenHints: true,
   ...overrides,
 });
 
@@ -113,6 +116,66 @@ describe('<NotesThreads />', () => {
       />,
     );
     expect(screen.getByText(/Agustin Luque ·/)).toBeInTheDocument();
+  });
+
+  it('lets the recipient hide a written hint, and only a written hint', async () => {
+    const user = userEvent.setup();
+    const onSetHintHidden = vi.fn();
+    render(
+      <NotesThreads
+        threads={threads({
+          fromYourGifter: [
+            note({ id: 'preset' }),
+            note({ id: 'hint', kind: 'HINT', text: 'I have met your dog.' }),
+          ],
+          toYourPerson: [
+            note({ id: 'own', kind: 'HINT', text: 'A rhyme.', mine: true }),
+          ],
+        })}
+        personFirstName="Agustin"
+        onSetHintHidden={onSetHintHidden}
+      />,
+    );
+    // One button: not on the preset, and not on the hint the viewer sent.
+    await user.click(screen.getByRole('button', { name: 'Hide hint' }));
+    expect(onSetHintHidden).toHaveBeenCalledWith('hint', true);
+  });
+
+  it('can bring a hidden hint back', async () => {
+    const user = userEvent.setup();
+    const onSetHintHidden = vi.fn();
+    render(
+      <NotesThreads
+        threads={threads({
+          fromYourGifter: [
+            note({ id: 'hint', kind: 'HINT', text: '', hidden: true }),
+          ],
+        })}
+        personFirstName="Agustin"
+        onSetHintHidden={onSetHintHidden}
+      />,
+    );
+    expect(screen.getByText('You hid this hint.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show hint' }));
+    expect(onSetHintHidden).toHaveBeenCalledWith('hint', false);
+  });
+
+  it('lets the recipient turn written hints off', async () => {
+    const user = userEvent.setup();
+    const onSetWrittenHints = vi.fn();
+    render(
+      <NotesThreads
+        threads={threads()}
+        personFirstName="Agustin"
+        onSetWrittenHints={onSetWrittenHints}
+      />,
+    );
+    const toggle = screen.getByRole('switch', {
+      name: 'Hints in their own words',
+    });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(onSetWrittenHints).toHaveBeenCalledWith(false);
   });
 });
 

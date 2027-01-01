@@ -22,15 +22,16 @@ export type NoteDirection =
 export const NOTE_KIND = {
   NOTE: 'NOTE',
   CLUE: 'CLUE',
+  HINT: 'HINT',
   THANKS: 'THANKS',
 } as const;
 export type NoteKind = (typeof NOTE_KIND)[keyof typeof NOTE_KIND];
 
 export type NotePreset = { key: string; text: string };
 
-// Preset-only, both directions, one tap to pick and one to send. Free text
-// would leak handwriting, in-jokes and tone — the whole reason notes are
-// preset in the first place.
+// Notes are preset in both directions, one tap to pick and one to send: free
+// text leaks handwriting, in-jokes and tone. A gifter who wants to give some of
+// that away can write a HINT instead (below), which is a deliberate choice.
 export const GIFTER_NOTE_PRESETS: NotePreset[] = [
   { key: 'got-it', text: "I've got your gift." },
   { key: 'add-wishlist', text: 'Add a few more things to your wishlist.' },
@@ -53,6 +54,61 @@ export const THANKS_PRESETS: NotePreset[] = [
   { key: 'spot-on', text: 'Thank you, it was spot on.' },
   { key: 'made-my-day', text: 'Thank you, it made my day.' },
 ];
+
+// ─── Written hints ────────────────────────────────────────────────────────────
+
+// The gifter's own words. The only free text that crosses the secrecy
+// boundary, so it is plain text, short, and the recipient can turn it off.
+export const HINT_MAX_LENGTH = 140;
+
+// `ExchangeNote.presetKey` is required, and a written hint has no preset.
+export const WRITTEN_HINT_KEY = 'written';
+
+// Starts for a blank box. Each ends where the gifter takes over.
+export const HINT_OPENERS: string[] = [
+  'Two truths and a lie: ',
+  "I'm the kind of person who ",
+  'A rhyme for you: ',
+  'The last time we met, ',
+];
+
+// Exactly what gets stored and shown, shared by the composer's preview and the
+// server so they cannot disagree. Drops control characters and the bidi
+// overrides that can reorder the text around them, but keeps the zero-width
+// joiner, which holds emoji together.
+export function normaliseHint(raw: string): string {
+  return raw
+    .replace(/\r\n?/g, '\n')
+    .replace(/(?!\n)[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, ' ')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n[ \n]*/g, '\n')
+    .trim();
+}
+
+/** Why this can't be sent, or null. Takes already normalised text. */
+export function hintProblem(text: string): string | null {
+  // Something must be visible: a zero-width character alone is a blank bubble.
+  if (!/[\p{L}\p{N}\p{P}\p{S}]/u.test(text)) return 'Write something first.';
+  if (text.length > HINT_MAX_LENGTH) {
+    return `Keep it to ${HINT_MAX_LENGTH} characters.`;
+  }
+  return null;
+}
+
+const foldForMatch = (value: string) =>
+  value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+// Whether a hint signs itself by accident. Only ever a warning: "Will" and
+// "Grace" are also words, and giving yourself away is the gifter's to choose.
+export function hintNamesSender(
+  text: string,
+  sender: { name: string | null; username: string },
+): boolean {
+  const words = new Set(foldForMatch(text).match(/[\p{L}\p{N}_]+/gu) ?? []);
+  return [...(sender.name ?? '').split(/\s+/), sender.username]
+    .map((part) => foldForMatch(part).replace(/[^\p{L}\p{N}_]/gu, ''))
+    .some((part) => part.length >= 3 && words.has(part));
+}
 
 export function presetsFor(
   direction: NoteDirection,

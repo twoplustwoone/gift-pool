@@ -1252,6 +1252,8 @@ export {
   runNoteDeliverySweep,
   sendNote,
   setGuess,
+  setHintHidden,
+  setWrittenHintsAccepted,
   type ClueCandidate,
   type GuessView,
   type NoteThreads,

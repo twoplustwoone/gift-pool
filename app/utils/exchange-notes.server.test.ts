@@ -26,7 +26,10 @@ import {
   runNoteDeliverySweep,
   sendNote,
   setGuess,
+  setHintHidden,
+  setWrittenHintsAccepted,
 } from './exchange-notes.server.ts';
+import { queueExchangeNotesDelivered } from './exchange-notifications.server.ts';
 import {
   createExchange,
   drawNames,
@@ -382,6 +385,224 @@ it('promises the morning it will actually arrive', async () => {
     now: new Date('2026-12-13T19:00:00Z'),
   });
   expect(evening.when).toBe('Arrives tomorrow morning');
+});
+
+describe('written hints', () => {
+  const MORNING = new Date('2026-12-13T14:00:00Z');
+  const sendHint = (senderId: string, text = 'I have met your dog.') =>
+    sendNote({
+      exchangeId: f.id,
+      senderId,
+      direction: NOTE_DIRECTION.TO_GIFTEE,
+      kind: NOTE_KIND.HINT,
+      text,
+      now: NOW,
+    });
+  const threadsOf = (viewerId: string) =>
+    getNoteThreads({ exchangeId: f.id, viewerId, now: MORNING });
+  const refusal = (promise: Promise<unknown>) =>
+    promise.then(
+      () => undefined,
+      (err: unknown) => statusOf(err),
+    );
+
+  it("delivers the gifter's own words in the morning batch, unsigned", async () => {
+    const recipient = gifteeOf(f, f.a.id);
+    await sendHint(f.a.id, '  I have met\r\nyour dog.  ');
+    expect((await threadsOf(recipient)).fromYourGifter).toHaveLength(0);
+
+    await runNoteDeliverySweep({ now: MORNING });
+    const { fromYourGifter } = await threadsOf(recipient);
+    expect(fromYourGifter).toHaveLength(1);
+    expect(fromYourGifter[0]).toMatchObject({
+      kind: 'HINT',
+      text: 'I have met\nyour dog.',
+      from: null,
+      mine: false,
+    });
+    expect(JSON.stringify(fromYourGifter)).not.toContain(f.a.id);
+  });
+
+  it('works in an exchange that is never revealed', async () => {
+    await prisma.exchange.update({
+      where: { id: f.id },
+      data: { revealMode: 'SECRET_FOREVER' },
+    });
+    expect((await sendHint(f.a.id)).pending).toBe(true);
+  });
+
+  it('counts towards the same three a day', async () => {
+    for (const text of ['one', 'two', 'three']) await sendHint(f.a.id, text);
+    const { remainingToday } = await getNoteThreads({
+      exchangeId: f.id,
+      viewerId: f.a.id,
+      now: NOW,
+    });
+    expect(remainingToday).toBe(0);
+    expect(await refusal(sendHint(f.a.id, 'four'))).toBe(429);
+  });
+
+  it('refuses an empty hint, a long one, and one sent up the loop', async () => {
+    expect(await refusal(sendHint(f.a.id, ' \n '))).toBe(400);
+    expect(await refusal(sendHint(f.a.id, 'a'.repeat(141)))).toBe(400);
+    expect(
+      await refusal(
+        sendNote({
+          exchangeId: f.id,
+          senderId: f.a.id,
+          direction: NOTE_DIRECTION.TO_GIFTER,
+          kind: NOTE_KIND.HINT,
+          text: 'hello',
+          now: NOW,
+        }),
+      ),
+    ).toBe(400);
+    expect(await prisma.exchangeNote.count()).toBe(0);
+  });
+
+  it('withholds the text of a hidden hint, and never tells the gifter', async () => {
+    const recipient = gifteeOf(f, f.a.id);
+    const { id: noteId } = await sendHint(f.a.id);
+    await runNoteDeliverySweep({ now: MORNING });
+    const sentBefore = (await threadsOf(f.a.id)).toYourPerson;
+
+    const setHidden = (hidden: boolean) =>
+      setHintHidden({
+        exchangeId: f.id,
+        viewerId: recipient,
+        noteId,
+        hidden,
+      });
+    await setHidden(true);
+    const received = (await threadsOf(recipient)).fromYourGifter;
+    expect(received[0]).toMatchObject({ hidden: true, text: '' });
+    // Identical to the gifter, before and after.
+    expect((await threadsOf(f.a.id)).toYourPerson).toEqual(sentBefore);
+
+    await setHidden(false);
+    expect((await threadsOf(recipient)).fromYourGifter[0]).toMatchObject({
+      hidden: false,
+      text: 'I have met your dog.',
+    });
+  });
+
+  it('only lets the recipient hide a hint, and only once it has landed', async () => {
+    const recipient = gifteeOf(f, f.a.id);
+    const { id: noteId } = await sendHint(f.a.id);
+    const hide = (viewerId: string) =>
+      refusal(
+        setHintHidden({ exchangeId: f.id, viewerId, noteId, hidden: true }),
+      );
+    // Still on its way: the same answer as a hint that doesn't exist.
+    expect(await hide(recipient)).toBe(404);
+    await runNoteDeliverySweep({ now: MORNING });
+    for (const u of [f.organizer, f.a, f.b, f.c]) {
+      if (u.id !== recipient) expect(await hide(u.id)).toBe(404);
+    }
+    expect(await hide(recipient)).toBeUndefined();
+  });
+
+  it('stops hints, including one already on its way, once turned off', async () => {
+    const recipient = gifteeOf(f, f.a.id);
+    await sendHint(f.a.id);
+    const setAccepted = (accepted: boolean) =>
+      setWrittenHintsAccepted({
+        exchangeId: f.id,
+        viewerId: recipient,
+        accepted,
+      });
+    await setAccepted(false);
+
+    expect(await refusal(sendHint(f.a.id))).toBe(409);
+    expect((await runNoteDeliverySweep({ now: MORNING })).delivered).toBe(0);
+    expect((await threadsOf(recipient)).fromYourGifter).toHaveLength(0);
+    expect((await threadsOf(recipient)).youAcceptWrittenHints).toBe(false);
+
+    // The gifter isn't left believing it arrived.
+    const gifterSide = await threadsOf(f.a.id);
+    expect(gifterSide.personAcceptsWrittenHints).toBe(false);
+    expect(gifterSide.toYourPerson[0]).toMatchObject({
+      pending: false,
+      when: 'Not delivered',
+    });
+
+    // Presets still get through.
+    await sendNote({
+      exchangeId: f.id,
+      senderId: f.a.id,
+      direction: NOTE_DIRECTION.TO_GIFTEE,
+      kind: NOTE_KIND.NOTE,
+      presetKey: 'got-it',
+      now: NOW,
+    });
+
+    // Back on: new hints are welcome, the stopped one stays stopped.
+    await setAccepted(true);
+    await sendHint(f.a.id, 'A second try.');
+    expect((await runNoteDeliverySweep({ now: MORNING })).delivered).toBe(2);
+    expect(
+      (await threadsOf(recipient)).fromYourGifter.map((n) => n.text),
+    ).toEqual(["I've got your gift.", 'A second try.']);
+  });
+
+  it('sends no alert for a hint stopped while the sweep was running', async () => {
+    await sendHint(f.a.id);
+    await sendHint(gifteeOf(f, f.a.id), 'For somebody else.');
+    const recipient = gifteeOf(f, f.a.id);
+    vi.mocked(queueExchangeNotesDelivered).mockClear();
+
+    // The recipient turns hints off after the sweep has read what is due and
+    // before it marks anything delivered.
+    // Swapped by hand: restoring a `vi.spyOn` on a Prisma delegate, which is a
+    // Proxy, breaks the method for the tests after this one.
+    const notes = prisma.exchangeNote as { updateMany: unknown };
+    const original = prisma.exchangeNote.updateMany;
+    notes.updateMany = async (args: Parameters<typeof original>[0]) => {
+      await setWrittenHintsAccepted({
+        exchangeId: f.id,
+        viewerId: recipient,
+        accepted: false,
+      });
+      return original(args);
+    };
+    const { delivered } = await runNoteDeliverySweep({ now: MORNING }).finally(
+      () => {
+        notes.updateMany = original;
+      },
+    );
+
+    expect(delivered).toBe(1);
+    const [batches] = vi.mocked(queueExchangeNotesDelivered).mock.calls[0]!;
+    expect(batches).toHaveLength(1);
+    expect(batches[0]!.recipientId).not.toBe(recipient);
+  });
+
+  it("leaves everyone else's hints alone when one person turns them off", async () => {
+    await sendHint(f.a.id);
+    await sendHint(gifteeOf(f, f.a.id), 'For somebody else.');
+    await setWrittenHintsAccepted({
+      exchangeId: f.id,
+      viewerId: gifteeOf(f, f.a.id),
+      accepted: false,
+    });
+    expect((await runNoteDeliverySweep({ now: MORNING })).delivered).toBe(1);
+  });
+
+  it('only changes the setting while the exchange is drawn', async () => {
+    await prisma.exchange.update({
+      where: { id: f.id },
+      data: { status: EXCHANGE_STATUS.REVEALED },
+    });
+    expect(
+      await refusal(
+        setWrittenHintsAccepted({
+          exchangeId: f.id,
+          viewerId: f.a.id,
+          accepted: false,
+        }),
+      ),
+    ).toBe(409);
+  });
 });
 
 describe('computeClueCandidates', () => {
