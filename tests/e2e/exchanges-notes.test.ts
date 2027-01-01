@@ -177,6 +177,76 @@ test.describe.serial('exchange notes and guessing', () => {
     expect(afterDelivery).not.toContain('senderId');
   });
 
+  test('a written hint arrives unsigned, and its recipient can turn them off', async ({
+    page,
+  }) => {
+    await loginWithPassword(page, {
+      username: a.username,
+      password: a.password,
+    });
+    await page.goto(`/exchanges/${exchangeId}`);
+    await page.getByRole('button', { name: 'Write your own' }).click();
+    await page.getByRole('button', { name: /^A rhyme for you/ }).click();
+    const box = page.getByLabel('Your hint');
+    // One very long word, which must not widen the recipient's page.
+    await box.fill(`It ate my sandwich.\n${'W'.repeat(100)}`);
+    await expect(page.getByTestId('hint-preview')).toContainText(
+      'It ate my sandwich.',
+    );
+    await page.getByRole('button', { name: 'Send this hint' }).click();
+    // The sheet closes only once the server has taken it.
+    await expect(box).toBeHidden();
+    await expect(page.getByRole('region', { name: /^To / })).toContainText(
+      'It ate my sandwich.',
+    );
+
+    await runNoteDeliverySweep({
+      now: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
+    });
+
+    await page.context().clearCookies();
+    await loginWithPassword(page, {
+      username: gifteeOfA.username,
+      password: gifteeOfA.password,
+    });
+    await page.goto(`/exchanges/${exchangeId}`);
+    const inbound = page.getByRole('region', {
+      name: 'From your secret gifter',
+    });
+    await expect(inbound).toContainText('It ate my sandwich.');
+    await expect(inbound).not.toContainText(a.name);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const right = await inbound.evaluate(
+      (el) => el.getBoundingClientRect().right,
+    );
+    expect(right).toBeLessThanOrEqual(390);
+
+    await inbound.getByRole('button', { name: 'Hide hint' }).click();
+    await expect(inbound).toContainText('You hid this hint.');
+    await expect(inbound).not.toContainText('It ate my sandwich.');
+
+    const toggle = inbound.getByRole('switch', {
+      name: 'Hints in their own words',
+    });
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toBeEnabled();
+
+    await page.context().clearCookies();
+    await loginWithPassword(page, {
+      username: a.username,
+      password: a.password,
+    });
+    await page.goto(`/exchanges/${exchangeId}`);
+    await expect(
+      page.getByText(/would rather get preset notes and clues/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Write your own' }),
+    ).toHaveCount(0);
+  });
+
   test('a guess is kept, changeable, and told to nobody', async ({ page }) => {
     await loginWithPassword(page, {
       username: a.username,

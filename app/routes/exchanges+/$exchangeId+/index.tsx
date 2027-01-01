@@ -14,6 +14,7 @@ import {
 } from '#app/components/exchanges/exchange-roster.tsx';
 import { GiftProgressStepper } from '#app/components/exchanges/gift-progress-stepper.tsx';
 import { GuessCard } from '#app/components/exchanges/guess-card.tsx';
+import { HintComposer } from '#app/components/exchanges/hint-composer.tsx';
 import {
   CluePicker,
   NoteComposer,
@@ -416,6 +417,7 @@ function Drawn({
   const { exchange, viewer, you, progress, roster, notes, clues, guess } = view;
   const noteFetcher = useFetcher();
   const guessFetcher = useFetcher();
+  const hintFetcher = useFetcher();
   // Domain refusals come back as data, so they have to be shown: an exchange
   // revealed in another tab, an allowance that went stale, a clue that
   // stopped being true. Silently swallowing them leaves someone believing
@@ -424,6 +426,12 @@ function Drawn({
     noteFetcher.state === 'idle'
       ? ((noteFetcher.data as { error?: string } | undefined)?.error ?? null)
       : null;
+  const hintError =
+    hintFetcher.state === 'idle'
+      ? ((hintFetcher.data as { error?: string } | undefined)?.error ?? null)
+      : null;
+  // The switch moves as soon as it is tapped, and back if the server refuses.
+  const pendingAccepted = hintFetcher.formData?.get('accepted');
   const guessError =
     guessFetcher.state === 'idle'
       ? ((guessFetcher.data as { error?: string } | undefined)?.error ?? null)
@@ -587,18 +595,39 @@ function Drawn({
               page they wait until the cover card has been opened. */}
           {notes && !stillCovered ? (
             <>
-              {sendError || guessError ? (
+              {sendError || hintError || guessError ? (
                 <p
                   role="alert"
                   data-testid="notes-error"
                   className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm"
                 >
-                  {sendError ?? guessError}
+                  {sendError ?? hintError ?? guessError}
                 </p>
               ) : null}
               <NotesThreads
                 threads={notes}
                 personFirstName={gifteeFirst}
+                hintPending={hintFetcher.state !== 'idle'}
+                acceptWrittenHints={
+                  typeof pendingAccepted === 'string'
+                    ? pendingAccepted === 'on'
+                    : notes.youAcceptWrittenHints
+                }
+                onSetWrittenHints={(accepted) =>
+                  post(hintFetcher, {
+                    intent: EXCHANGE_INTENT.SetWrittenHints,
+                    exchangeId: exchange.id,
+                    accepted: accepted ? 'on' : 'off',
+                  })
+                }
+                onSetHintHidden={(noteId, hidden) =>
+                  post(hintFetcher, {
+                    intent: EXCHANGE_INTENT.SetHintHidden,
+                    exchangeId: exchange.id,
+                    noteId,
+                    hidden: hidden ? 'on' : 'off',
+                  })
+                }
                 replyAction={
                   <NoteComposer
                     direction="TO_GIFTER"
@@ -646,6 +675,20 @@ function Drawn({
                           presetKey: clueKey,
                         })
                       }
+                    />
+                    <HintComposer
+                      exchangeId={exchange.id}
+                      personFirstName={gifteeFirst}
+                      sender={
+                        roster.find((r) => r.user.id === viewer.id)?.user ?? {
+                          name: null,
+                          username: '',
+                        }
+                      }
+                      accepted={notes.personAcceptsWrittenHints}
+                      secretForever={exchange.revealMode === 'SECRET_FOREVER'}
+                      remainingToday={notes.remainingToday}
+                      deliveryLabel={notes.nextDeliveryLabel}
                     />
                   </div>
                 }
