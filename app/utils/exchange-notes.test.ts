@@ -5,7 +5,12 @@ import { describe, expect, it } from 'vitest';
 import {
   coarsenToSlot,
   findPreset,
+  HINT_MAX_LENGTH,
+  HINT_OPENERS,
+  hintNamesSender,
+  hintProblem,
   nextMorningSlot,
+  normaliseHint,
   NOTE_DIRECTION,
   NOTE_KIND,
   pendingSlotLabel,
@@ -132,5 +137,41 @@ describe('presets', () => {
       ...presetsFor(NOTE_DIRECTION.TO_GIFTER, NOTE_KIND.THANKS),
     ];
     expect(new Set(all.map((p) => p.key)).size).toBe(all.length);
+  });
+});
+
+describe('written hints', () => {
+  it('tidies whitespace but keeps the line breaks a rhyme needs', () => {
+    expect(
+      normaliseHint('  Roses  are red\r\n\r\n  violets\tare blue \n'),
+    ).toBe('Roses are red\nviolets are blue');
+  });
+
+  it('drops text-reordering characters and keeps joined emoji whole', () => {
+    expect(normaliseHint('a\u202Eb\u0007c')).toBe('a b c');
+    expect(normaliseHint('👩‍👩‍👧 ❤️')).toBe('👩‍👩‍👧 ❤️');
+  });
+
+  it('refuses a hint with nothing to see in it, or too much', () => {
+    expect(hintProblem('')).toBe('Write something first.');
+    expect(hintProblem('\u200D\u200B')).toBe('Write something first.');
+    expect(hintProblem('🦆')).toBeNull();
+    expect(hintProblem('a'.repeat(HINT_MAX_LENGTH))).toBeNull();
+    expect(hintProblem('a'.repeat(HINT_MAX_LENGTH + 1))).toMatch(/140/);
+  });
+
+  it('leaves room to write after every opener', () => {
+    for (const opener of HINT_OPENERS) {
+      expect(opener.length).toBeLessThan(HINT_MAX_LENGTH / 2);
+    }
+  });
+
+  it('notices a hint that signs itself', () => {
+    const sender = { name: 'Nicolás Di Poste', username: 'nico_p' };
+    expect(hintNamesSender('love, NICOLAS', sender)).toBe(true);
+    expect(hintNamesSender('ask nico_p!', sender)).toBe(true);
+    // Whole words only, and not the short pieces of a surname.
+    expect(hintNamesSender('Nicolasville, di nuovo', sender)).toBe(false);
+    expect(hintNamesSender('guess', { name: null, username: '' })).toBe(false);
   });
 });

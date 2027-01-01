@@ -300,6 +300,58 @@ describe('exchange page action', () => {
     );
   });
 
+  it('sends a written hint, hides it, and turns hints off', async () => {
+    for (const u of [f.a, f.b]) {
+      await setParticipation({
+        exchangeId: f.exchangeId,
+        userId: u.id,
+        status: 'IN',
+        now: NOW,
+      });
+    }
+    await drawNames({
+      exchangeId: f.exchangeId,
+      actorId: f.organizer.id,
+      now: NOW,
+    });
+    const { gifteeId } = await prisma.exchangeAssignment.findFirstOrThrow({
+      where: { exchangeId: f.exchangeId, gifterId: f.a.id },
+      select: { gifteeId: true },
+    });
+    const gifter = await cookieFor(f.a.id);
+    const giftee = await cookieFor(gifteeId);
+    const statusOf = async (cookie: string, fields: Record<string, string>) =>
+      (await settle(post(f.exchangeId, cookie, fields))).status;
+
+    const hint = { intent: EXCHANGE_INTENT.SendHint, text: 'Guess who?' };
+    expect(await statusOf(gifter, hint)).toBe(200);
+    expect(await statusOf(gifter, { ...hint, text: 'a'.repeat(141) })).toBe(
+      400,
+    );
+    const note = await prisma.exchangeNote.update({
+      where: {
+        id: (await prisma.exchangeNote.findFirstOrThrow()).id,
+      },
+      data: { deliveredAt: NOW },
+    });
+    expect(note.renderedText).toBe('Guess who?');
+
+    const hide = {
+      intent: EXCHANGE_INTENT.SetHintHidden,
+      noteId: note.id,
+      hidden: 'on',
+    };
+    expect(await statusOf(gifter, hide)).toBe(404);
+    expect(await statusOf(giftee, hide)).toBe(200);
+
+    const turnOff = {
+      intent: EXCHANGE_INTENT.SetWrittenHints,
+      accepted: 'off',
+    };
+    expect(await statusOf(giftee, turnOff)).toBe(200);
+    expect(await statusOf(gifter, hint)).toBe(409);
+  });
+
   it('rejects an unknown intent with a 400', async () => {
     const cookie = await cookieFor(f.organizer.id);
     const { status } = await settle(

@@ -12,6 +12,9 @@
 //   - Delivery is batched to one morning slot in the RECIPIENT's zone, and
 //     every timestamp shown anywhere is coarsened to that slot.
 //   - Nobody is ever told they were guessed.
+//   - A written hint is the one place free text crosses to someone who can't
+//     see who wrote it. The recipient can hide one or turn them all off, and
+//     the sender is never told that a delivered hint was hidden.
 import { data } from 'react-router';
 import { type Prisma } from '@prisma/client';
 import { prisma } from '#app/utils/db.server.ts';
@@ -20,11 +23,14 @@ import { EXCHANGE_STATUS, PARTICIPANT_STATUS } from './exchange-constants.ts';
 import {
   coarsenToSlot,
   findPreset,
+  hintProblem,
   nextMorningSlot,
   NOTE_DAILY_ALLOWANCE,
   NOTE_DIRECTION,
   NOTE_KIND,
+  normaliseHint,
   pendingSlotLabel,
+  WRITTEN_HINT_KEY,
   type NoteDirection,
   type NoteKind,
 } from './exchange-notes.ts';
@@ -56,6 +62,8 @@ export type NoteView = {
   mine: boolean;
   /** Thanks is the only note that carries a name. */
   from: { id: string; name: string | null; username: string } | null;
+  /** A hint the viewer received and hid. Its text is withheld, not styled. */
+  hidden: boolean;
 };
 
 // Two threads, never merged (board §7). Each holds both sides of one
@@ -67,7 +75,7 @@ export type NoteThreads = {
   fromYourGifter: NoteView[];
   /** The conversation with the person you drew. */
   toYourPerson: NoteView[];
-  /** Shared between notes and clues, per exchange, per day. */
+  /** Shared between notes, clues and hints, per exchange, per day. */
   remainingToday: number;
   /**
    * Which morning a note sent right now would land on, in the recipient's
@@ -75,6 +83,10 @@ export type NoteThreads = {
    * overnight. The composer promises this, so it cannot be a guess.
    */
   nextDeliveryLabel: string;
+  /** The viewer's own setting: may their gifter write to them? */
+  youAcceptWrittenHints: boolean;
+  /** Whether the person they drew accepts hints in the viewer's own words. */
+  personAcceptsWrittenHints: boolean;
 };
 
 export type ClueCandidate = {
@@ -104,23 +116,32 @@ function toNoteView(
     renderedText: string;
     scheduledFor: Date;
     deliveredAt: Date | null;
+    hiddenAt: Date | null;
     sender: { id: string; name: string | null; username: string };
   },
   viewerId: string,
   now: Date,
   timeZone: string,
 ): NoteView {
+  const mine = row.senderId === viewerId;
+  // Hidden after delivery is the recipient's business alone: the sender's copy
+  // must look the same as any other delivered hint.
+  const hidden = !mine && row.hiddenAt !== null;
+  const stopped = row.deliveredAt === null && row.hiddenAt !== null;
   return {
     id: row.id,
-    text: row.renderedText,
+    text: hidden ? '' : row.renderedText,
+    hidden,
     kind: row.kind as NoteKind,
     when: row.deliveredAt
       ? coarsenToSlot(row.deliveredAt, now, timeZone)
       : // An overnight note lands the same morning, so it must not claim
         // otherwise: the composer's promise is the thing people plan around.
-        capitalise(pendingSlotLabel(row.scheduledFor, now, timeZone)),
-    pending: row.deliveredAt === null,
-    mine: row.senderId === viewerId,
+        stopped
+        ? 'Not delivered'
+        : capitalise(pendingSlotLabel(row.scheduledFor, now, timeZone)),
+    pending: row.deliveredAt === null && !stopped,
+    mine,
     from: noteSenderVisible(row.kind) ? row.sender : null,
   };
 }
@@ -130,6 +151,18 @@ async function liveAssignment(db: Db, exchangeId: string, gifterId: string) {
     where: { exchangeId, gifterId, supersededAt: null },
     select: { id: true, gifteeId: true },
   });
+}
+
+async function acceptsWrittenHints(
+  db: Db,
+  exchangeId: string,
+  userId: string,
+): Promise<boolean> {
+  const row = await db.exchangeParticipant.findUnique({
+    where: { exchangeId_userId: { exchangeId, userId } },
+    select: { writtenHintsOffAt: true },
+  });
+  return row !== null && row.writtenHintsOffAt === null;
 }
 
 async function zoneOf(db: Db, userId: string): Promise<string> {
@@ -157,7 +190,7 @@ async function usedToday(
     where: {
       exchangeId,
       senderId,
-      kind: { in: [NOTE_KIND.NOTE, NOTE_KIND.CLUE] },
+      kind: { in: [NOTE_KIND.NOTE, NOTE_KIND.CLUE, NOTE_KIND.HINT] },
       createdAt: { gte: dayStart },
     },
     select: { createdAt: true },
@@ -206,6 +239,7 @@ export async function getNoteThreads({
     renderedText: true,
     scheduledFor: true,
     deliveredAt: true,
+    hiddenAt: true,
     sender: { select: { id: true, name: true, username: true } },
   } as const;
 
@@ -238,17 +272,15 @@ export async function getNoteThreads({
 
   // The slot belongs to whoever receives it, so the label is computed against
   // their zone and then described to the sender.
-  const recipientId = mine
-    ? (
-        await prisma.exchangeAssignment.findUnique({
-          where: { id: mine.id },
-          select: { gifteeId: true },
-        })
-      )?.gifteeId
-    : null;
-  const recipientZone = recipientId
-    ? await zoneOf(prisma, recipientId)
-    : viewerZone;
+  const recipientId = mine?.gifteeId ?? null;
+  const [recipientZone, youAcceptWrittenHints, personAcceptsWrittenHints] =
+    await Promise.all([
+      recipientId ? zoneOf(prisma, recipientId) : viewerZone,
+      acceptsWrittenHints(prisma, exchangeId, viewerId),
+      recipientId
+        ? acceptsWrittenHints(prisma, exchangeId, recipientId)
+        : false,
+    ]);
 
   return {
     fromYourGifter: view(gifterThread),
@@ -259,6 +291,8 @@ export async function getNoteThreads({
       now,
       recipientZone,
     ).replace('arrives ', ''),
+    youAcceptWrittenHints,
+    personAcceptsWrittenHints,
   };
 }
 
@@ -266,19 +300,67 @@ export type SendNoteInput = {
   exchangeId: string;
   senderId: string;
   direction: NoteDirection;
-  kind: NoteKind;
-  presetKey: string;
   now?: Date;
-};
+} & (
+  | { kind: Exclude<NoteKind, 'HINT'>; presetKey: string }
+  // The sender's own words. Every other kind is text the server supplies.
+  | { kind: 'HINT'; text: string }
+);
 
-export async function sendNote({
-  exchangeId,
-  senderId,
-  direction,
-  kind,
-  presetKey,
-  now = new Date(),
-}: SendNoteInput): Promise<NoteView> {
+// What the recipient will read, decided on the server.
+async function resolveNoteText(
+  db: Db,
+  input: SendNoteInput,
+  recipientId: string,
+  now: Date,
+): Promise<string> {
+  const { exchangeId, senderId, direction } = input;
+  if (input.kind === NOTE_KIND.HINT) {
+    if (direction !== NOTE_DIRECTION.TO_GIFTEE) {
+      throw data({ error: 'Pick something to send.' }, { status: 400 });
+    }
+    const text = normaliseHint(input.text);
+    const problem = hintProblem(text);
+    if (problem) throw data({ error: problem }, { status: 400 });
+    // Checked inside the transaction, so a hint can't slip in after they have
+    // turned them off.
+    if (!(await acceptsWrittenHints(db, exchangeId, recipientId))) {
+      throw data(
+        {
+          error:
+            "They'd rather get preset notes and clues, so this wasn't sent.",
+        },
+        { status: 409 },
+      );
+    }
+    return text;
+  }
+
+  const { kind, presetKey } = input;
+  // Clue text is DERIVED here, never accepted from the caller: it is built
+  // from real data about the sender, so a crafted request must not be able
+  // to present someone else's true fact as a verified clue. Re-deriving inside
+  // the transaction also means a clue that stopped being true between opening
+  // the picker and sending is gone.
+  const text =
+    kind === NOTE_KIND.CLUE
+      ? (
+          await computeClueCandidates({
+            exchangeId,
+            viewerId: senderId,
+            db,
+            now,
+          })
+        ).find((c) => c.key === presetKey)?.text
+      : findPreset(direction, kind, presetKey)?.text;
+  if (!text) {
+    throw data({ error: 'Pick something to send.' }, { status: 400 });
+  }
+  return text;
+}
+
+export async function sendNote(input: SendNoteInput): Promise<NoteView> {
+  const { exchangeId, senderId, direction, kind, now = new Date() } = input;
   // The visibility seam first, so someone who can't see this exchange learns
   // nothing from the shape of the refusal — one 404 for every reason.
   await requireExchangeVisible(senderId, exchangeId);
@@ -320,25 +402,17 @@ export async function sendNote({
       throw data({ error: "You're not in this exchange." }, { status: 403 });
     }
 
-    // Clue text is DERIVED here, never accepted from the caller: it is built
-    // from real data about the sender, so a crafted request must not be able
-    // to put an arbitrary sentence — or someone else's true fact — in front
-    // of the recipient. Re-deriving inside the transaction also means a clue
-    // that stopped being true between opening the picker and sending is gone.
-    const text =
-      kind === NOTE_KIND.CLUE
-        ? (
-            await computeClueCandidates({
-              exchangeId,
-              viewerId: senderId,
-              db: tx,
-              now,
+    const recipientId =
+      direction === NOTE_DIRECTION.TO_GIFTEE
+        ? assignment.gifteeId
+        : // The gifter of the assignment pointing at the sender.
+          (
+            await tx.exchangeAssignment.findUniqueOrThrow({
+              where: { id: assignment.id },
+              select: { gifterId: true },
             })
-          ).find((c) => c.key === presetKey)?.text
-        : findPreset(direction, kind, presetKey)?.text;
-    if (!text) {
-      throw data({ error: 'Pick something to send.' }, { status: 400 });
-    }
+          ).gifterId;
+    const text = await resolveNoteText(tx, input, recipientId, now);
 
     const senderZone = await zoneOf(tx, senderId);
     if (!thanks) {
@@ -355,16 +429,6 @@ export async function sendNote({
       }
     }
 
-    const recipientId =
-      direction === NOTE_DIRECTION.TO_GIFTEE
-        ? assignment.gifteeId
-        : // The gifter of the assignment pointing at the sender.
-          (
-            await tx.exchangeAssignment.findUniqueOrThrow({
-              where: { id: assignment.id },
-              select: { gifterId: true },
-            })
-          ).gifterId;
     const recipientZone = await zoneOf(tx, recipientId);
 
     // A thank-you is attributed and expected, so it goes straight through;
@@ -378,7 +442,8 @@ export async function sendNote({
         senderId,
         direction,
         kind,
-        presetKey,
+        presetKey:
+          input.kind === NOTE_KIND.HINT ? WRITTEN_HINT_KEY : input.presetKey,
         renderedText: text,
         // Explicit rather than the database default: the allowance counts
         // against the moment the note was sent, which is what `now` means.
@@ -394,6 +459,7 @@ export async function sendNote({
         renderedText: true,
         scheduledFor: true,
         deliveredAt: true,
+        hiddenAt: true,
         sender: { select: { id: true, name: true, username: true } },
       },
     });
@@ -420,6 +486,82 @@ export async function sendNote({
   }
 
   return toNoteView(created, senderId, now, await zoneOf(prisma, senderId));
+}
+
+// The recipient putting one hint out of sight, or bringing it back. One
+// refusal for every reason: "not delivered yet" would say a hint is coming.
+export async function setHintHidden({
+  exchangeId,
+  viewerId,
+  noteId,
+  hidden,
+  now = new Date(),
+}: {
+  exchangeId: string;
+  viewerId: string;
+  noteId: string;
+  hidden: boolean;
+  now?: Date;
+}): Promise<void> {
+  await requireExchangeVisible(viewerId, exchangeId);
+  const { count } = await prisma.exchangeNote.updateMany({
+    where: {
+      id: noteId,
+      exchangeId,
+      kind: NOTE_KIND.HINT,
+      deliveredAt: { not: null },
+      thread: { gifteeId: viewerId, supersededAt: null },
+    },
+    data: { hiddenAt: hidden ? now : null },
+  });
+  if (count === 0) {
+    throw data({ error: "That hint isn't here anymore." }, { status: 404 });
+  }
+}
+
+// Whether the viewer's gifter may write to them in their own words. Turning it
+// off also stops anything already waiting for the morning batch; turning it
+// back on does not resurrect those.
+export async function setWrittenHintsAccepted({
+  exchangeId,
+  viewerId,
+  accepted,
+  now = new Date(),
+}: {
+  exchangeId: string;
+  viewerId: string;
+  accepted: boolean;
+  now?: Date;
+}): Promise<void> {
+  await requireExchangeVisible(viewerId, exchangeId);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.exchangeParticipant.updateMany({
+      where: {
+        exchangeId,
+        userId: viewerId,
+        status: PARTICIPANT_STATUS.IN,
+        exchange: { status: EXCHANGE_STATUS.DRAWN },
+      },
+      data: { writtenHintsOffAt: accepted ? null : now },
+    });
+    if (count === 0) {
+      throw data(
+        { error: 'Hints run between the draw and the reveal.' },
+        { status: 409 },
+      );
+    }
+    if (accepted) return;
+    await tx.exchangeNote.updateMany({
+      where: {
+        exchangeId,
+        kind: NOTE_KIND.HINT,
+        deliveredAt: null,
+        hiddenAt: null,
+        thread: { gifteeId: viewerId, supersededAt: null },
+      },
+      data: { hiddenAt: now },
+    });
+  });
 }
 
 // Clue text is built from things both people can check, so it must be true at
@@ -770,6 +912,8 @@ export async function runNoteDeliverySweep({
     // about a note they cannot open is worse than silence.
     where: {
       deliveredAt: null,
+      // Stopped by the recipient turning written hints off.
+      hiddenAt: null,
       scheduledFor: { lte: now },
       exchange: { status: EXCHANGE_STATUS.DRAWN },
       thread: { supersededAt: null },
@@ -784,7 +928,11 @@ export async function runNoteDeliverySweep({
   });
   if (due.length === 0) return { delivered: 0, failed: 0 };
   const result = await prisma.exchangeNote.updateMany({
-    where: { id: { in: due.map((d) => d.id) }, deliveredAt: null },
+    where: {
+      id: { in: due.map((d) => d.id) },
+      deliveredAt: null,
+      hiddenAt: null,
+    },
     data: { deliveredAt: now },
   });
 

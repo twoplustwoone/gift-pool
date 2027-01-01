@@ -36,6 +36,8 @@ import {
   setGiftLabel,
   setGiftStage,
   setGuess,
+  setHintHidden,
+  setWrittenHintsAccepted,
   setParticipation,
   setReceived,
   updateExchangeSettings,
@@ -138,6 +140,21 @@ const ActionSchema = z.discriminatedUnion('intent', [
     // Only the key: the sentence itself is derived server-side from what is
     // actually true of this sender.
     presetKey: z.string().min(1).max(64),
+  }),
+  Base.extend({
+    intent: z.literal(EXCHANGE_INTENT.SendHint),
+    // Only bounds the request. The real limit applies to the normalised text,
+    // and a form post turns every newline into two characters.
+    text: z.string().max(1000),
+  }),
+  Base.extend({
+    intent: z.literal(EXCHANGE_INTENT.SetHintHidden),
+    noteId: z.string().min(1).max(64),
+    hidden: OnOff,
+  }),
+  Base.extend({
+    intent: z.literal(EXCHANGE_INTENT.SetWrittenHints),
+    accepted: OnOff,
   }),
   Base.extend({
     intent: z.literal(EXCHANGE_INTENT.SetGuess),
@@ -274,6 +291,30 @@ export async function action({ request, params }: ActionFunctionArgs) {
           direction: 'TO_GIFTEE',
           kind: 'CLUE',
           presetKey: v.presetKey,
+        });
+        return data({ ok: true });
+      case EXCHANGE_INTENT.SendHint:
+        await sendNote({
+          exchangeId,
+          senderId: userId,
+          direction: 'TO_GIFTEE',
+          kind: 'HINT',
+          text: v.text,
+        });
+        return data({ ok: true });
+      case EXCHANGE_INTENT.SetHintHidden:
+        await setHintHidden({
+          exchangeId,
+          viewerId: userId,
+          noteId: v.noteId,
+          hidden: v.hidden === 'on',
+        });
+        return data({ ok: true });
+      case EXCHANGE_INTENT.SetWrittenHints:
+        await setWrittenHintsAccepted({
+          exchangeId,
+          viewerId: userId,
+          accepted: v.accepted === 'on',
         });
         return data({ ok: true });
       case EXCHANGE_INTENT.CreateInviteLink:
